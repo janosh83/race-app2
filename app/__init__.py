@@ -13,7 +13,7 @@ from flask_cors import CORS
 from flask_mail import Mail
 from marshmallow import ValidationError
 from werkzeug.exceptions import RequestEntityTooLarge
-from app.config import CONFIG_DEFAULTS
+from app.config import PLACEHOLDER_JWT_SECRET_KEY, PLACEHOLDER_SECRET_KEY, PRODUCTION_ENV_VARS
 
 # database initialization
 db = SQLAlchemy()
@@ -93,33 +93,19 @@ def register_request_logging(app):
 
 def log_production_config_warnings(app):
     """Log warnings for production config values that look unset or defaulted."""
-    watched_env_vars = [
-        'SECRET_KEY',
-        'JWT_SECRET_KEY',
-        'DATABASE_URL',
-        'CORS_ORIGINS',
-        'MAIL_SERVER',
-        'MAIL_PORT',
-        'MAIL_USERNAME',
-        'MAIL_PASSWORD',
-        'MAIL_DEFAULT_SENDER',
-        'STRIPE_RESTRICTED_KEY',
-        'STRIPE_WEBHOOK_SECRET',
-        'STRIPE_PUBLISHABLE_KEY',
-        'STRIPE_CURRENCY',
-        'STRIPE_REGISTRATION_TEAM_AMOUNT',
-        'STRIPE_REGISTRATION_INDIVIDUAL_AMOUNT',
-    ]
+    for env_name in PRODUCTION_ENV_VARS:
+        if not os.environ.get(env_name, '').strip():
+            app.logger.warning('config_safety_check variable=%s is not set', env_name)
 
-    for env_name in watched_env_vars:
-        default_value = CONFIG_DEFAULTS[env_name]
-        configured = os.environ.get(env_name, default_value)
-        if str(configured).strip() == str(default_value).strip():
-            app.logger.warning(
-                'config_safety_check variable=%s uses default/empty value=%r',
-                env_name,
-                default_value,
-            )
+    legacy_cents_vars = [
+        name for name in ('STRIPE_REGISTRATION_TEAM_AMOUNT_CENTS', 'STRIPE_REGISTRATION_INDIVIDUAL_AMOUNT_CENTS')
+        if os.environ.get(name, '').strip()
+    ]
+    if legacy_cents_vars:
+        app.logger.warning(
+            'config_safety_check variables %s are no longer read; use STRIPE_REGISTRATION_*_AMOUNT in whole units',
+            ', '.join(legacy_cents_vars),
+        )
 
     database_uri = str(app.config.get('SQLALCHEMY_DATABASE_URI', '')).strip().lower()
     if database_uri.startswith('sqlite:'):
@@ -145,12 +131,13 @@ def create_app(config_class=None):
     if is_production_config:
         def is_strong_secret(value, min_length=32):
             cleaned = str(value or '').strip()
-            return len(cleaned) >= min_length and not cleaned.lower() in {'default-secret-key', 'your_jwt_secret_key'} and cleaned not in {'dev-secret-key', 'dev-jwt-secret'}
+            placeholders = {PLACEHOLDER_SECRET_KEY, PLACEHOLDER_JWT_SECRET_KEY, 'dev-secret-key', 'dev-jwt-secret'}
+            return len(cleaned) >= min_length and cleaned.lower() not in placeholders
 
         unsafe_secret_keys = []
         for secret_name in ('SECRET_KEY', 'JWT_SECRET_KEY'):
             configured_secret = str(app.config.get(secret_name, '')).strip()
-            if not configured_secret or configured_secret == CONFIG_DEFAULTS[secret_name] or not is_strong_secret(configured_secret):
+            if not is_strong_secret(configured_secret):
                 unsafe_secret_keys.append(secret_name)
 
         if unsafe_secret_keys:

@@ -28,7 +28,7 @@ Install backend dependencies:
 pip install -r requirements-dev.txt
 ```
 
-Create `.env` in the repository root:
+Create `.env` in the repository root. It holds only secrets and values that differ between deployments; fixed settings (JWT lifetimes, upload limit, Brevo webhook header name, request logging) live in `app/config.py`, and `DevelopmentConfig`/`ProductionConfig` supply per-environment defaults for SMTP and the refresh cookie.
 
 ```env
 FLASK_CONFIG=app.config.DevelopmentConfig
@@ -39,15 +39,8 @@ DATABASE_URL=sqlite:///app.db
 # Comma-separated list of allowed frontend origins
 CORS_ORIGINS=http://localhost:5173
 
-# JWT refresh-cookie settings for local HTTP development
-JWT_COOKIE_SECURE=false
-JWT_COOKIE_SAMESITE=Lax
-
-# Local SMTP sink (recommended for local testing)
-MAIL_SERVER=localhost
-MAIL_PORT=1025
-MAIL_USE_TLS=false
-MAIL_USE_SSL=false
+# DevelopmentConfig sends mail to the local SMTP sink (localhost:1025, no TLS).
+# Set MAIL_SERVER/MAIL_PORT/MAIL_USE_TLS only to send through another server.
 MAIL_USERNAME=
 MAIL_PASSWORD=
 MAIL_DEFAULT_SENDER=noreply@localhost.dev
@@ -58,7 +51,6 @@ REGISTRATION_ADMIN_EMAILS=admin1@example.com,admin2@example.com
 
 # Brevo delivery webhook auth
 BREVO_WEBHOOK_SECRET=replace-with-random-secret
-BREVO_WEBHOOK_SECRET_HEADER=X-Brevo-Webhook-Secret
 
 # Optional image storage override
 # IMAGE_UPLOAD_FOLDER=./app/static/images
@@ -81,25 +73,18 @@ STRIPE_REGISTRATION_INDIVIDUAL_AMOUNT=25
 
 # Logging
 LOG_LEVEL=INFO
-LOG_REQUESTS=true
-
-# Upload safety (bytes)
-# Default is 5242880 (5 MB)
-MAX_CONTENT_LENGTH=5242880
 ```
 
 ### 3.2 Production JWT cookie settings
 
-When the frontend and backend use separate HTTPS domains, configure the backend environment as follows:
+`ProductionConfig` defaults to `JWT_COOKIE_SECURE=true` and `JWT_COOKIE_SAMESITE=None`, which is what a frontend on a separate HTTPS domain needs:
 
 ```env
 FLASK_CONFIG=app.config.ProductionConfig
 CORS_ORIGINS=https://your-frontend.example.com
-JWT_COOKIE_SECURE=true
-JWT_COOKIE_SAMESITE=None
 ```
 
-`JWT_COOKIE_SAMESITE=None` is required for the browser to send the HTTP-only refresh cookie with cross-site requests, and it requires `JWT_COOKIE_SECURE=true` and HTTPS. Set `CORS_ORIGINS` to the exact frontend origin without a trailing slash. Keep `Lax` and `false` for local HTTP development.
+`SameSite=None` is required for the browser to send the HTTP-only refresh cookie with cross-site requests, and it requires `Secure` and HTTPS. Set `CORS_ORIGINS` to the exact frontend origin without a trailing slash. If frontend and backend share a site, you can set `JWT_COOKIE_SAMESITE=Lax`. Local development (`DevelopmentConfig`) uses `Lax` and a non-secure cookie.
 
 Run database migrations:
 
@@ -247,12 +232,9 @@ curl -X POST http://localhost:5000/auth/request-password-reset/ \
 
 ### 4.2 Production email (Brevo SMTP)
 
-Set in backend environment:
+`ProductionConfig` sends through Brevo (`smtp-relay.brevo.com:587`, TLS) by default; override with `MAIL_SERVER`, `MAIL_PORT` and `MAIL_USE_TLS` for another provider. Set in backend environment:
 
 ```env
-MAIL_SERVER=smtp-relay.brevo.com
-MAIL_PORT=587
-MAIL_USE_TLS=true
 MAIL_USERNAME=your-brevo-email@example.com
 MAIL_PASSWORD=your-brevo-smtp-key
 MAIL_DEFAULT_SENDER=noreply@yourdomain.com
@@ -381,7 +363,6 @@ POST /api/race/registration/brevo/webhook/
 
 ```env
 BREVO_WEBHOOK_SECRET=replace-with-random-secret
-BREVO_WEBHOOK_SECRET_HEADER=X-Brevo-Webhook-Secret
 ```
 
 2) Deploy backend so endpoint is publicly reachable (Brevo cannot call localhost directly).
@@ -389,7 +370,7 @@ BREVO_WEBHOOK_SECRET_HEADER=X-Brevo-Webhook-Secret
 3) In Brevo dashboard, create a transactional webhook (menu naming may vary by Brevo UI version):
 - URL: `https://<your-backend-domain>/api/race/registration/brevo/webhook/`
 - Method: `POST`
-- Header name: value from `BREVO_WEBHOOK_SECRET_HEADER` (default `X-Brevo-Webhook-Secret`)
+- Header name: `X-Brevo-Webhook-Secret` (`BREVO_WEBHOOK_SECRET_HEADER` in `app/config.py`)
 - Header value: value from `BREVO_WEBHOOK_SECRET`
 
 4) Enable delivery lifecycle events used by backend status tracking:
@@ -425,7 +406,7 @@ Image uploads for checkpoint/task logging are validated by:
 Oversized upload requests are rejected with `413` and invalid image payloads are rejected with `400`.
 
 Configuration:
-- `MAX_CONTENT_LENGTH` (bytes), default `5242880` (5 MB).
+- `MAX_CONTENT_LENGTH` in `app/config.py` (bytes), `5242880` (5 MB).
 
 ## 5) Deployment on Render
 
@@ -457,16 +438,12 @@ JWT_SECRET_KEY=replace-with-strong-random-jwt-secret-32-plus-chars
 DATABASE_URL=<Render PostgreSQL connection string>
 CORS_ORIGINS=https://your-frontend.onrender.com
 
-MAIL_SERVER=smtp-relay.brevo.com
-MAIL_PORT=587
-MAIL_USE_TLS=true
 MAIL_USERNAME=your-brevo-email@example.com
 MAIL_PASSWORD=your-brevo-smtp-key
 MAIL_DEFAULT_SENDER=noreply@yourdomain.com
 ADMIN_EMAIL=admin@yourdomain.com
 REGISTRATION_ADMIN_EMAILS=admin1@yourdomain.com,admin2@yourdomain.com
 BREVO_WEBHOOK_SECRET=replace-with-random-secret
-BREVO_WEBHOOK_SECRET_HEADER=X-Brevo-Webhook-Secret
 
 STRIPE_RESTRICTED_KEY=rk_live_...
 STRIPE_PUBLISHABLE_KEY=pk_live_...
@@ -477,8 +454,6 @@ STRIPE_REGISTRATION_TEAM_AMOUNT=50
 STRIPE_REGISTRATION_INDIVIDUAL_AMOUNT=25
 
 LOG_LEVEL=INFO
-LOG_REQUESTS=true
-MAX_CONTENT_LENGTH=5242880
 ```
 
 After deploy, run migrations:
@@ -591,9 +566,9 @@ npm run lint:fix
 - **Stripe checkout fails:** verify `STRIPE_RESTRICTED_KEY` has `Checkout Sessions: Write` and frontend/backend URLs for return links.
 - **Receipt URL missing in confirmation email:** verify restricted key has `Payment Intents: Read` and `Charges: Read`.
 - **Stripe webhook rejected:** verify `STRIPE_WEBHOOK_SECRET` and request signature source.
-- **Brevo webhook rejected (401):** verify `BREVO_WEBHOOK_SECRET` and `BREVO_WEBHOOK_SECRET_HEADER` match what Brevo sends.
+- **Brevo webhook rejected (401):** verify `BREVO_WEBHOOK_SECRET` matches the `X-Brevo-Webhook-Secret` header Brevo sends.
 - **Brevo webhook returns 400:** verify payload contains `event` and at least one identity (`message-id`/`message_id`/`messageId`/`smtp-id`/`smtp_id` or recipient `email`).
-- **Missing request logs:** verify `LOG_REQUESTS=true` and suitable `LOG_LEVEL` (e.g., `INFO`).
+- **Missing request logs:** verify `LOG_LEVEL` is `INFO` or lower (`LOG_REQUESTS` in `app/config.py` must be `True`).
 
 ## 9) Logging and Request Tracing
 
@@ -607,8 +582,9 @@ Environment variables:
 
 ```env
 LOG_LEVEL=INFO
-LOG_REQUESTS=true
 ```
+
+Request logging is switched on by `LOG_REQUESTS = True` in `app/config.py`.
 
 Example log format:
 

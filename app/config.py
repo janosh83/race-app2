@@ -1,111 +1,128 @@
+"""Application configuration.
+
+Only values that are secret or differ between deployments are read from the
+environment. Everything else is a plain class attribute: change it here, or
+override it in DevelopmentConfig / ProductionConfig.
+"""
 import os
 from datetime import timedelta
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 
-# Single source of truth for env-backed defaults.
-CONFIG_DEFAULTS = {
-    "SECRET_KEY": "default-secret-key",
-    "JWT_SECRET_KEY": "your_jwt_secret_key",
-    "DATABASE_URL": "sqlite:///app.db",
-    "CORS_ORIGINS": "http://localhost:5173",
-    "MAIL_SERVER": "smtp-relay.brevo.com",
-    "MAIL_PORT": "587",
-    "MAIL_USE_TLS": "true",
-    "MAIL_USERNAME": "",
-    "MAIL_PASSWORD": "",
-    "MAIL_DEFAULT_SENDER": "noreply@raceapp.com",
-    "BREVO_WEBHOOK_SECRET": "",
-    "BREVO_WEBHOOK_SECRET_HEADER": "X-Brevo-Webhook-Secret",
-    "STRIPE_RESTRICTED_KEY": "",
-    "STRIPE_PUBLISHABLE_KEY": "",
-    "STRIPE_WEBHOOK_SECRET": "",
-    "STRIPE_CURRENCY": "czk",
-    "STRIPE_REGISTRATION_TEAM_AMOUNT": "50",
-    "STRIPE_REGISTRATION_INDIVIDUAL_AMOUNT": "25",
-    "JWT_COOKIE_SAMESITE": "Lax",
-    "LOG_LEVEL": "INFO",
-    "LOG_REQUESTS": "true",
-    "MAX_CONTENT_LENGTH": str(5 * 1024 * 1024),
-}
+# Placeholder signing secrets used when the variables are not set. Fine for
+# local development; ProductionConfig refuses to start with them.
+PLACEHOLDER_SECRET_KEY = "default-secret-key"
+PLACEHOLDER_JWT_SECRET_KEY = "your_jwt_secret_key"
+
+# Variables that should be set in every production deployment. A missing one
+# is logged as a config_safety_check warning at startup.
+PRODUCTION_ENV_VARS = (
+    "DATABASE_URL",
+    "CORS_ORIGINS",
+    "MAIL_USERNAME",
+    "MAIL_PASSWORD",
+    "MAIL_DEFAULT_SENDER",
+    "BREVO_WEBHOOK_SECRET",
+    "STRIPE_PUBLISHABLE_KEY",
+    "STRIPE_WEBHOOK_SECRET",
+)
+
+
+def env_str(name, default=""):
+    return os.environ.get(name, default).strip()
+
+
+def env_bool(name, default):
+    value = os.environ.get(name)
+    if value is None or not value.strip():
+        return default
+    return value.strip().lower() == "true"
+
+
+def env_int(name, default):
+    value = os.environ.get(name)
+    if value is None or not value.strip():
+        return default
+    return int(value)
+
+
+def env_list(name):
+    """Comma- or semicolon-separated list."""
+    return [item.strip() for item in env_str(name).replace(";", ",").split(",") if item.strip()]
+
 
 class Config:
-    SECRET_KEY = os.environ.get("SECRET_KEY", CONFIG_DEFAULTS["SECRET_KEY"])
-    JWT_SECRET_KEY = os.getenv('JWT_SECRET_KEY', CONFIG_DEFAULTS["JWT_SECRET_KEY"])
-    SQLALCHEMY_DATABASE_URI = os.environ.get("DATABASE_URL", CONFIG_DEFAULTS["DATABASE_URL"])
+    # --- Secrets (environment only) ---
+    SECRET_KEY = env_str("SECRET_KEY") or PLACEHOLDER_SECRET_KEY
+    JWT_SECRET_KEY = env_str("JWT_SECRET_KEY") or PLACEHOLDER_JWT_SECRET_KEY
+    SQLALCHEMY_DATABASE_URI = env_str("DATABASE_URL") or "sqlite:///app.db"
+    MAIL_USERNAME = env_str("MAIL_USERNAME")
+    MAIL_PASSWORD = env_str("MAIL_PASSWORD")
+    BREVO_WEBHOOK_SECRET = env_str("BREVO_WEBHOOK_SECRET")
+    STRIPE_RESTRICTED_KEY = env_str("STRIPE_RESTRICTED_KEY")
+    STRIPE_PUBLISHABLE_KEY = env_str("STRIPE_PUBLISHABLE_KEY")
+    STRIPE_WEBHOOK_SECRET = env_str("STRIPE_WEBHOOK_SECRET")
+
+    # --- Per-deployment settings (environment, with defaults) ---
+    CORS_ORIGINS = env_list("CORS_ORIGINS") or ["http://localhost:5173"]
+    FRONTEND_URL = CORS_ORIGINS[0]
+    MAIL_DEFAULT_SENDER = env_str("MAIL_DEFAULT_SENDER") or "noreply@raceapp.com"
+    ADMIN_EMAIL = env_str("ADMIN_EMAIL")
+    REGISTRATION_ADMIN_EMAILS = env_list("REGISTRATION_ADMIN_EMAILS")
+    IMAGE_UPLOAD_FOLDER = env_str("IMAGE_UPLOAD_FOLDER") or os.path.join(BASE_DIR, "static", "images")
+    LOG_LEVEL = env_str("LOG_LEVEL") or "INFO"
+
+    # SMTP server: Brevo by default; DevelopmentConfig points at the local sink.
+    MAIL_SERVER = env_str("MAIL_SERVER") or "smtp-relay.brevo.com"
+    MAIL_PORT = env_int("MAIL_PORT", 587)
+    MAIL_USE_TLS = env_bool("MAIL_USE_TLS", True)
+
+    # Refresh cookie: Lax over plain HTTP locally. ProductionConfig switches to
+    # Secure + SameSite=None for a frontend on a separate HTTPS domain.
+    JWT_COOKIE_SECURE = env_bool("JWT_COOKIE_SECURE", False)
+    JWT_COOKIE_SAMESITE = env_str("JWT_COOKIE_SAMESITE") or "Lax"
+
+    # Fallback registration pricing for races without their own pricing
+    # (per-race pricing is set in the admin UI). Amounts are in whole units.
+    STRIPE_CURRENCY = env_str("STRIPE_CURRENCY") or "czk"
+    STRIPE_REGISTRATION_TEAM_AMOUNT = env_int("STRIPE_REGISTRATION_TEAM_AMOUNT", 50)
+    STRIPE_REGISTRATION_INDIVIDUAL_AMOUNT = env_int("STRIPE_REGISTRATION_INDIVIDUAL_AMOUNT", 25)
+
+    # --- Fixed application settings (code only) ---
     SQLALCHEMY_TRACK_MODIFICATIONS = False
-    _raw_cors_origins = os.environ.get('CORS_ORIGINS', CONFIG_DEFAULTS["CORS_ORIGINS"])
-    CORS_ORIGINS = [o.strip() for o in _raw_cors_origins.split(',') if o.strip()]
-    # JWT lifetimes (override via environment if needed)
-    # Access token valid for 30 minutes, refresh token for 30 days
-    JWT_ACCESS_TOKEN_EXPIRES = timedelta(
-        seconds=int(os.environ.get('JWT_ACCESS_TOKEN_EXPIRES_SECONDS', str(30 * 60)))
-    )
-    JWT_REFRESH_TOKEN_EXPIRES = timedelta(
-        days=int(os.environ.get('JWT_REFRESH_TOKEN_EXPIRES_DAYS', '30'))
-    )
+
+    JWT_ACCESS_TOKEN_EXPIRES = timedelta(minutes=30)
+    JWT_REFRESH_TOKEN_EXPIRES = timedelta(days=30)
     # After rotation the previous refresh token stays usable this long, so
     # concurrent refreshes or a lost refresh response don't log the user out.
-    JWT_REFRESH_GRACE_PERIOD = timedelta(
-        seconds=int(os.environ.get('JWT_REFRESH_GRACE_SECONDS', '60'))
-    )
-    JWT_TOKEN_LOCATION = ['headers', 'cookies']
-    JWT_COOKIE_SECURE = os.environ.get('JWT_COOKIE_SECURE', 'false').lower() == 'true'
+    JWT_REFRESH_GRACE_PERIOD = timedelta(seconds=60)
+    JWT_TOKEN_LOCATION = ["headers", "cookies"]
     JWT_COOKIE_HTTPONLY = True
-    JWT_COOKIE_SAMESITE = os.environ.get('JWT_COOKIE_SAMESITE', 'Lax')
-    JWT_COOKIE_PATH = '/'
-    JWT_REFRESH_COOKIE_PATH = '/'
+    JWT_COOKIE_PATH = "/"
+    JWT_REFRESH_COOKIE_PATH = "/"
     JWT_COOKIE_CSRF_PROTECT = False
 
-    # Email Configuration (Brevo)
-    MAIL_SERVER = os.environ.get('MAIL_SERVER', CONFIG_DEFAULTS["MAIL_SERVER"])
-    MAIL_PORT = int(os.environ.get('MAIL_PORT', CONFIG_DEFAULTS["MAIL_PORT"]))
-    MAIL_USE_TLS = os.environ.get('MAIL_USE_TLS', CONFIG_DEFAULTS["MAIL_USE_TLS"]).lower() == 'true'
     MAIL_USE_SSL = False
-    MAIL_USERNAME = os.environ.get('MAIL_USERNAME', CONFIG_DEFAULTS["MAIL_USERNAME"])
-    MAIL_PASSWORD = os.environ.get('MAIL_PASSWORD', CONFIG_DEFAULTS["MAIL_PASSWORD"])
-    MAIL_DEFAULT_SENDER = os.environ.get('MAIL_DEFAULT_SENDER', CONFIG_DEFAULTS["MAIL_DEFAULT_SENDER"])
-    BREVO_WEBHOOK_SECRET = os.environ.get('BREVO_WEBHOOK_SECRET', CONFIG_DEFAULTS["BREVO_WEBHOOK_SECRET"])
-    BREVO_WEBHOOK_SECRET_HEADER = os.environ.get('BREVO_WEBHOOK_SECRET_HEADER', CONFIG_DEFAULTS["BREVO_WEBHOOK_SECRET_HEADER"])
-    ADMIN_EMAIL = os.environ.get('ADMIN_EMAIL', '').strip()
-    REGISTRATION_ADMIN_EMAILS = [
-        item.strip()
-        for item in os.environ.get('REGISTRATION_ADMIN_EMAILS', '').replace(';', ',').split(',')
-        if item.strip()
-    ]
-    FRONTEND_URL = CORS_ORIGINS[0] if CORS_ORIGINS else 'http://localhost:5173'
-    IMAGE_UPLOAD_FOLDER = os.environ.get(
-        'IMAGE_UPLOAD_FOLDER',
-        os.path.join(BASE_DIR, 'static', 'images')
-    )
-    STRIPE_RESTRICTED_KEY = os.environ.get('STRIPE_RESTRICTED_KEY', CONFIG_DEFAULTS["STRIPE_RESTRICTED_KEY"])
-    STRIPE_PUBLISHABLE_KEY = os.environ.get('STRIPE_PUBLISHABLE_KEY', CONFIG_DEFAULTS["STRIPE_PUBLISHABLE_KEY"])
-    STRIPE_WEBHOOK_SECRET = os.environ.get('STRIPE_WEBHOOK_SECRET', CONFIG_DEFAULTS["STRIPE_WEBHOOK_SECRET"])
-    STRIPE_CURRENCY = os.environ.get('STRIPE_CURRENCY', CONFIG_DEFAULTS["STRIPE_CURRENCY"])
-    _stripe_team_amount_units = os.environ.get('STRIPE_REGISTRATION_TEAM_AMOUNT')
-    _stripe_team_amount_cents = os.environ.get('STRIPE_REGISTRATION_TEAM_AMOUNT_CENTS')
-    STRIPE_REGISTRATION_TEAM_AMOUNT = int(_stripe_team_amount_units) if _stripe_team_amount_units else (
-        max(int(_stripe_team_amount_cents) // 100, 1)
-        if _stripe_team_amount_cents
-        else int(CONFIG_DEFAULTS["STRIPE_REGISTRATION_TEAM_AMOUNT"])
-    )
-    _stripe_individual_amount_units = os.environ.get('STRIPE_REGISTRATION_INDIVIDUAL_AMOUNT')
-    _stripe_individual_amount_cents = os.environ.get('STRIPE_REGISTRATION_INDIVIDUAL_AMOUNT_CENTS')
-    STRIPE_REGISTRATION_INDIVIDUAL_AMOUNT = int(_stripe_individual_amount_units) if _stripe_individual_amount_units else (
-        max(int(_stripe_individual_amount_cents) // 100, 1)
-        if _stripe_individual_amount_cents
-        else int(CONFIG_DEFAULTS["STRIPE_REGISTRATION_INDIVIDUAL_AMOUNT"])
-    )
-    MAX_CONTENT_LENGTH = int(os.environ.get('MAX_CONTENT_LENGTH', CONFIG_DEFAULTS["MAX_CONTENT_LENGTH"]))
-    LOG_LEVEL = os.environ.get('LOG_LEVEL', CONFIG_DEFAULTS["LOG_LEVEL"])
-    LOG_REQUESTS = os.environ.get('LOG_REQUESTS', CONFIG_DEFAULTS["LOG_REQUESTS"]).lower() == 'true'
+    BREVO_WEBHOOK_SECRET_HEADER = "X-Brevo-Webhook-Secret"
+
+    MAX_CONTENT_LENGTH = 5 * 1024 * 1024  # upload limit, bytes
+    LOG_REQUESTS = True
+
 
 class TestConfig(Config):
-    SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"  # Použití in-memory databáze
+    SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     TESTING = True
+
 
 class DevelopmentConfig(Config):
     DEBUG = True
+    # Local SMTP sink: python -m aiosmtpd -n -l localhost:1025
+    MAIL_SERVER = env_str("MAIL_SERVER") or "localhost"
+    MAIL_PORT = env_int("MAIL_PORT", 1025)
+    MAIL_USE_TLS = env_bool("MAIL_USE_TLS", False)
+
 
 class ProductionConfig(Config):
     DEBUG = False
+    JWT_COOKIE_SECURE = env_bool("JWT_COOKIE_SECURE", True)
+    JWT_COOKIE_SAMESITE = env_str("JWT_COOKIE_SAMESITE") or "None"
