@@ -24,10 +24,10 @@ def _allowed_payment_types(mode):
 
 def _resolve_payment_amount_cents(race, payment_type):
     if payment_type == 'team':
-        return int(race.registration_team_amount_cents) * 100
+        return int(race.registration_team_amount_cents)
     if payment_type == 'driver':
-        return int(race.registration_driver_amount_cents) * 100
-    return int(race.registration_codriver_amount_cents) * 100
+        return int(race.registration_driver_amount_cents)
+    return int(race.registration_codriver_amount_cents)
 
 
 def _sync_registration_payment_state(registration, race):

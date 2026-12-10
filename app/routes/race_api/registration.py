@@ -449,7 +449,7 @@ def create_checkout_by_registration_slug(registration_slug):
             success_url=success_url,
             cancel_url=cancel_url,
             currency=currency,
-            amount_cents=int(amount_cents) * 100,
+            amount_cents=int(amount_cents),
             race_name=race.name,
             registration_slug=registration_slug,
             team_name=team_name,
@@ -485,7 +485,7 @@ def create_checkout_by_registration_slug(registration_slug):
                 stripe_session_id=session_data['session_id'],
                 payment_type=payment_type,
                 status='pending',
-                amount_cents=int(amount_cents) * 100,
+                amount_cents=int(amount_cents),
                 currency=(currency or '').lower(),
             )
         )

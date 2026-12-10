@@ -48,10 +48,11 @@ class Race(db.Model):
     allow_individual_registration = db.Column(db.Boolean, nullable=False, default=False)
     registration_currency = db.Column(db.String(3), nullable=False, default='czk')
     registration_pricing_strategy = db.Column(db.String(32), nullable=False, default='team_flat')
-    registration_team_amount_cents = db.Column(db.Integer, nullable=False, default=50)
-    registration_individual_amount_cents = db.Column(db.Integer, nullable=False, default=25)
-    registration_driver_amount_cents = db.Column(db.Integer, nullable=False, default=25)
-    registration_codriver_amount_cents = db.Column(db.Integer, nullable=False, default=15)
+    # Prices in the currency's minor unit (cents, haléře), as Stripe charges them.
+    registration_team_amount_cents = db.Column(db.Integer, nullable=False, default=5000)
+    registration_individual_amount_cents = db.Column(db.Integer, nullable=False, default=2500)
+    registration_driver_amount_cents = db.Column(db.Integer, nullable=False, default=2500)
+    registration_codriver_amount_cents = db.Column(db.Integer, nullable=False, default=1500)
 
 
 class RaceTranslation(db.Model):

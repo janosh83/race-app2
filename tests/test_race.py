@@ -739,7 +739,7 @@ def test_create_checkout_by_registration_slug_success(test_client, add_test_data
         race.min_team_size = 1
         race.max_team_size = 5
         race.registration_currency = "usd"
-        race.registration_team_amount_cents = 777
+        race.registration_team_amount_cents = 77700
 
         category = RaceCategory(name="Open")
         team = Team(name="Road Runners")
@@ -826,8 +826,8 @@ def test_create_checkout_by_registration_slug_individual_role_pricing(test_clien
         race.allow_individual_registration = True
         race.min_team_size = 1
         race.max_team_size = 1
-        race.registration_driver_amount_cents = 420
-        race.registration_codriver_amount_cents = 170
+        race.registration_driver_amount_cents = 42000
+        race.registration_codriver_amount_cents = 17000
 
         category = RaceCategory(name="Open")
         team = Team(name="Role Team")
@@ -861,7 +861,7 @@ def test_create_checkout_by_registration_slug_individual_role_pricing(test_clien
     )
 
     assert response.status_code == 201
-    assert called["amount_cents"] == (170 * 100)
+    assert called["amount_cents"] == 17000
 
 
 def test_create_checkout_by_registration_slug_missing_stripe_config(test_client, add_test_data, test_app, monkeypatch):
