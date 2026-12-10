@@ -13,7 +13,7 @@ from flask_cors import CORS
 from flask_mail import Mail
 from marshmallow import ValidationError
 from werkzeug.exceptions import RequestEntityTooLarge
-from app.config import PLACEHOLDER_JWT_SECRET_KEY, PLACEHOLDER_SECRET_KEY, PRODUCTION_ENV_VARS
+from app.config import PRODUCTION_ENV_VARS
 
 # database initialization
 db = SQLAlchemy()
@@ -129,16 +129,12 @@ def create_app(config_class=None):
         or (not isinstance(config_class, str) and getattr(config_class, '__name__', '') == 'ProductionConfig')
     )
     if is_production_config:
-        def is_strong_secret(value, min_length=32):
-            cleaned = str(value or '').strip()
-            placeholders = {PLACEHOLDER_SECRET_KEY, PLACEHOLDER_JWT_SECRET_KEY, 'dev-secret-key', 'dev-jwt-secret'}
-            return len(cleaned) >= min_length and cleaned.lower() not in placeholders
-
-        unsafe_secret_keys = []
-        for secret_name in ('SECRET_KEY', 'JWT_SECRET_KEY'):
-            configured_secret = str(app.config.get(secret_name, '')).strip()
-            if not is_strong_secret(configured_secret):
-                unsafe_secret_keys.append(secret_name)
+        # Unset (empty) secrets and the short dev fallbacks both fail this.
+        unsafe_secret_keys = [
+            secret_name
+            for secret_name in ('SECRET_KEY', 'JWT_SECRET_KEY')
+            if len(str(app.config.get(secret_name) or '').strip()) < 32
+        ]
 
         if unsafe_secret_keys:
             raise RuntimeError(

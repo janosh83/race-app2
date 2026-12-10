@@ -9,11 +9,6 @@ from datetime import timedelta
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 
-# Placeholder signing secrets used when the variables are not set. Fine for
-# local development; ProductionConfig refuses to start with them.
-PLACEHOLDER_SECRET_KEY = "default-secret-key"
-PLACEHOLDER_JWT_SECRET_KEY = "your_jwt_secret_key"
-
 # Variables that should be set in every production deployment. A missing one
 # is logged as a config_safety_check warning at startup.
 PRODUCTION_ENV_VARS = (
@@ -53,8 +48,10 @@ def env_list(name):
 
 class Config:
     # --- Secrets (environment only) ---
-    SECRET_KEY = env_str("SECRET_KEY") or PLACEHOLDER_SECRET_KEY
-    JWT_SECRET_KEY = env_str("JWT_SECRET_KEY") or PLACEHOLDER_JWT_SECRET_KEY
+    # Empty when unset: ProductionConfig then refuses to start, while
+    # DevelopmentConfig and TestConfig fall back to fixed dev values.
+    SECRET_KEY = env_str("SECRET_KEY")
+    JWT_SECRET_KEY = env_str("JWT_SECRET_KEY")
     SQLALCHEMY_DATABASE_URI = env_str("DATABASE_URL") or "sqlite:///app.db"
     MAIL_USERNAME = env_str("MAIL_USERNAME")
     MAIL_PASSWORD = env_str("MAIL_PASSWORD")
@@ -109,13 +106,21 @@ class Config:
     LOG_REQUESTS = True
 
 
+DEV_SECRET_KEY = "dev-secret-key"
+DEV_JWT_SECRET_KEY = "dev-jwt-secret"
+
+
 class TestConfig(Config):
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     TESTING = True
+    SECRET_KEY = Config.SECRET_KEY or DEV_SECRET_KEY
+    JWT_SECRET_KEY = Config.JWT_SECRET_KEY or DEV_JWT_SECRET_KEY
 
 
 class DevelopmentConfig(Config):
     DEBUG = True
+    SECRET_KEY = Config.SECRET_KEY or DEV_SECRET_KEY
+    JWT_SECRET_KEY = Config.JWT_SECRET_KEY or DEV_JWT_SECRET_KEY
     # Local SMTP sink: python -m aiosmtpd -n -l localhost:1025
     MAIL_SERVER = env_str("MAIL_SERVER") or "localhost"
     MAIL_PORT = env_int("MAIL_PORT", 1025)

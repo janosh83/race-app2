@@ -1,14 +1,25 @@
 import pytest
 
 from app import create_app
-from app.config import PLACEHOLDER_JWT_SECRET_KEY, PLACEHOLDER_SECRET_KEY, Config
+from app.config import DEV_JWT_SECRET_KEY, DEV_SECRET_KEY, Config
 
 
-def test_production_config_rejects_default_signing_secrets():
-    """Production config must not start with default signing secrets."""
+def test_production_config_rejects_unset_signing_secrets():
+    """Production config must not start when the signing secrets are not set."""
     class ProductionConfig(Config):
-        SECRET_KEY = PLACEHOLDER_SECRET_KEY
-        JWT_SECRET_KEY = PLACEHOLDER_JWT_SECRET_KEY
+        SECRET_KEY = ""
+        JWT_SECRET_KEY = ""
+        STRIPE_RESTRICTED_KEY = "rk_test_123"
+
+    with pytest.raises(RuntimeError, match="Unsafe production signing secrets: SECRET_KEY, JWT_SECRET_KEY"):
+        create_app(ProductionConfig)
+
+
+def test_production_config_rejects_dev_signing_secrets():
+    """Production config must not start with the development fallback secrets."""
+    class ProductionConfig(Config):
+        SECRET_KEY = DEV_SECRET_KEY
+        JWT_SECRET_KEY = DEV_JWT_SECRET_KEY
         STRIPE_RESTRICTED_KEY = "rk_test_123"
 
     with pytest.raises(RuntimeError, match="Unsafe production signing secrets"):
