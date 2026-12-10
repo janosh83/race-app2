@@ -79,12 +79,6 @@ class Config:
     JWT_COOKIE_SECURE = env_bool("JWT_COOKIE_SECURE", False)
     JWT_COOKIE_SAMESITE = env_str("JWT_COOKIE_SAMESITE") or "Lax"
 
-    # Fallback registration pricing for races without their own pricing
-    # (per-race pricing is set in the admin UI). Amounts are in whole units.
-    STRIPE_CURRENCY = env_str("STRIPE_CURRENCY") or "czk"
-    STRIPE_REGISTRATION_TEAM_AMOUNT = env_int("STRIPE_REGISTRATION_TEAM_AMOUNT", 50)
-    STRIPE_REGISTRATION_INDIVIDUAL_AMOUNT = env_int("STRIPE_REGISTRATION_INDIVIDUAL_AMOUNT", 25)
-
     # --- Fixed application settings (code only) ---
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 

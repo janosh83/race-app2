@@ -180,18 +180,18 @@ class RaceCreateSchema(Schema):
     max_team_size = fields.Integer(load_default=2, validate=validate.Range(min=1))
     allow_team_registration = fields.Boolean(load_default=True)
     allow_individual_registration = fields.Boolean(load_default=False)
+    # No load_default for currency and prices: the Race model holds the defaults.
     registration_currency = fields.String(
-        load_default="czk",
         validate=validate.Regexp(r"^[A-Za-z]{3}$", error="registration_currency must be a 3-letter ISO code"),
     )
     registration_pricing_strategy = fields.String(
         load_default="team_flat",
         validate=validate.OneOf(["team_flat", "driver_codriver"]),
     )
-    registration_team_amount_cents = fields.Integer(load_default=50, validate=validate.Range(min=1))
-    registration_individual_amount_cents = fields.Integer(load_default=25, validate=validate.Range(min=1))
-    registration_driver_amount_cents = fields.Integer(load_default=25, validate=validate.Range(min=1))
-    registration_codriver_amount_cents = fields.Integer(load_default=15, validate=validate.Range(min=1))
+    registration_team_amount_cents = fields.Integer(validate=validate.Range(min=1))
+    registration_individual_amount_cents = fields.Integer(validate=validate.Range(min=1))
+    registration_driver_amount_cents = fields.Integer(validate=validate.Range(min=1))
+    registration_codriver_amount_cents = fields.Integer(validate=validate.Range(min=1))
 
     @pre_load
     def normalize_registration_currency(self, data, **_kwargs):

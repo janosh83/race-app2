@@ -36,7 +36,7 @@ export default function RaceForm({ race = null, checkpoints = [], onSaved = null
   const [maxTeamSize, setMaxTeamSize] = useState(2);
   const [allowTeamRegistration, setAllowTeamRegistration] = useState(true);
   const [allowIndividualRegistration, setAllowIndividualRegistration] = useState(false);
-  const [registrationCurrency, setRegistrationCurrency] = useState('eur');
+  const [registrationCurrency, setRegistrationCurrency] = useState('czk');
   const [registrationTeamAmountCents, setRegistrationTeamAmountCents] = useState(50);
   const [registrationDriverAmountCents, setRegistrationDriverAmountCents] = useState(25);
   const [registrationCodriverAmountCents, setRegistrationCodriverAmountCents] = useState(15);
@@ -86,7 +86,7 @@ export default function RaceForm({ race = null, checkpoints = [], onSaved = null
       setMaxTeamSize(Number(race.max_team_size ?? 2));
       setAllowTeamRegistration(Boolean(race.allow_team_registration ?? true));
       setAllowIndividualRegistration(Boolean(race.allow_individual_registration ?? false));
-      setRegistrationCurrency((race.registration_currency || 'eur').toLowerCase());
+      setRegistrationCurrency(race.registration_currency.toLowerCase());
       setRegistrationTeamAmountCents(centsToAmount(race.registration_team_amount_cents ?? 5000));
       setRegistrationDriverAmountCents(centsToAmount(race.registration_driver_amount_cents ?? 2500));
       setRegistrationCodriverAmountCents(centsToAmount(race.registration_codriver_amount_cents ?? 1500));
@@ -112,7 +112,7 @@ export default function RaceForm({ race = null, checkpoints = [], onSaved = null
       setMaxTeamSize(2);
       setAllowTeamRegistration(true);
       setAllowIndividualRegistration(false);
-      setRegistrationCurrency('eur');
+      setRegistrationCurrency('czk');
       setRegistrationTeamAmountCents(50);
       setRegistrationDriverAmountCents(25);
       setRegistrationCodriverAmountCents(15);

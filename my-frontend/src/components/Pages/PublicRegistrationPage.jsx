@@ -32,7 +32,7 @@ function PublicRegistrationPage() {
   const categoryOptions = race?.categories || [];
   const isCheckoutCanceled = searchParams.get('checkout') === 'cancel';
 
-  const registrationCurrency = String(race?.registration_currency || 'czk').toUpperCase();
+  const registrationCurrency = (race?.registration_currency || '').toUpperCase();
 
   const registrationPrice = (() => {
     if (!race) return 0;

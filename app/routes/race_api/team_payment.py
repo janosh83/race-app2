@@ -24,7 +24,7 @@ def _allowed_payment_types(mode):
 
 def _resolve_payment_amount_cents(race, payment_type):
     if payment_type == 'team':
-        return int(race.registration_team_amount_cents or current_app.config.get('STRIPE_REGISTRATION_TEAM_AMOUNT', 50)) * 100
+        return int(race.registration_team_amount_cents) * 100
     if payment_type == 'driver':
         return int(race.registration_driver_amount_cents) * 100
     return int(race.registration_codriver_amount_cents) * 100
@@ -241,7 +241,7 @@ def retry_registration_payment(race_id, team_id):
     cancel_url = payload.get('cancel_url') or f"{frontend_url}/register/{registration_slug}?checkout=cancel"
 
     amount_cents = _resolve_payment_amount_cents(race, payment_type)
-    currency = (race.registration_currency or current_app.config.get('STRIPE_CURRENCY', 'czk')).lower()
+    currency = race.registration_currency.lower()
     mode_for_checkout = 'team' if payment_type == 'team' else 'individual'
 
     try:
@@ -408,7 +408,7 @@ def mark_registration_payment(race_id, team_id):
             payment_type=payment_type,
             status='confirmed',
             amount_cents=_resolve_payment_amount_cents(race, payment_type),
-            currency=(race.registration_currency or current_app.config.get('STRIPE_CURRENCY', 'czk')).lower(),
+            currency=race.registration_currency.lower(),
             confirmed_at=utc_now(),
           )
         )

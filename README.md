@@ -61,15 +61,11 @@ BREVO_WEBHOOK_SECRET=replace-with-random-secret
 # python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 # Stripe (registration payments)
-# Per-race currency/pricing is configured in Admin UI.
-# Variables below are fallback defaults for races without explicit pricing.
+# Currency and prices are set per race in the Admin UI.
 # Restricted key with Checkout Session permissions.
 STRIPE_RESTRICTED_KEY=
 STRIPE_PUBLISHABLE_KEY=
 STRIPE_WEBHOOK_SECRET=
-STRIPE_CURRENCY=czk
-STRIPE_REGISTRATION_TEAM_AMOUNT=50
-STRIPE_REGISTRATION_INDIVIDUAL_AMOUNT=25
 
 # Logging
 LOG_LEVEL=INFO
@@ -253,10 +249,6 @@ Set backend environment variables:
 STRIPE_RESTRICTED_KEY=rk_test_or_live_...
 STRIPE_PUBLISHABLE_KEY=pk_test_or_live_...
 STRIPE_WEBHOOK_SECRET=whsec_...
-# fallback defaults if a race has no pricing configured
-STRIPE_CURRENCY=czk
-STRIPE_REGISTRATION_TEAM_AMOUNT=50
-STRIPE_REGISTRATION_INDIVIDUAL_AMOUNT=25
 ```
 
 Backend key selection:
@@ -448,10 +440,6 @@ BREVO_WEBHOOK_SECRET=replace-with-random-secret
 STRIPE_RESTRICTED_KEY=rk_live_...
 STRIPE_PUBLISHABLE_KEY=pk_live_...
 STRIPE_WEBHOOK_SECRET=whsec_...
-# fallback defaults if a race has no pricing configured
-STRIPE_CURRENCY=czk
-STRIPE_REGISTRATION_TEAM_AMOUNT=50
-STRIPE_REGISTRATION_INDIVIDUAL_AMOUNT=25
 
 LOG_LEVEL=INFO
 ```

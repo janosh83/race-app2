@@ -268,6 +268,18 @@ def create_race():
     start_logging_at = parse_datetime(data['start_logging_at'])
     end_logging_at = parse_datetime(data['end_logging_at'])
     validate_race_location_state(data)
+    # Currency and prices left out of the request take the Race model defaults.
+    pricing = {
+        field: data[field]
+        for field in (
+            "registration_currency",
+            "registration_team_amount_cents",
+            "registration_individual_amount_cents",
+            "registration_driver_amount_cents",
+            "registration_codriver_amount_cents",
+        )
+        if field in data
+    }
     new_race = Race(name=data['name'],
                     description=data['description'],
                     race_greeting=data.get('race_greeting'),
@@ -290,14 +302,10 @@ def create_race():
                     max_team_size=data.get("max_team_size", 2),
                     allow_team_registration=data.get("allow_team_registration", True),
                     allow_individual_registration=data.get("allow_individual_registration", False),
-                    registration_currency=data.get("registration_currency", "czk"),
                     registration_pricing_strategy=data.get("registration_pricing_strategy", "team_flat"),
-                    registration_team_amount_cents=data.get("registration_team_amount_cents", 50),
-                    registration_individual_amount_cents=data.get("registration_individual_amount_cents", 25),
-                    registration_driver_amount_cents=data.get("registration_driver_amount_cents", 25),
-                    registration_codriver_amount_cents=data.get("registration_codriver_amount_cents", 15),
                     supported_languages=data.get("supported_languages", list(SUPPORTED_LANGUAGES)),
-                    default_language=data.get("default_language", DEFAULT_LANGUAGE))
+                    default_language=data.get("default_language", DEFAULT_LANGUAGE),
+                    **pricing)
     db.session.add(new_race)
     db.session.commit()
     logger.info("New race created: %s (ID: %s)", new_race.name, new_race.id)

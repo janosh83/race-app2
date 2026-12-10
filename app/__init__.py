@@ -97,16 +97,6 @@ def log_production_config_warnings(app):
         if not os.environ.get(env_name, '').strip():
             app.logger.warning('config_safety_check variable=%s is not set', env_name)
 
-    legacy_cents_vars = [
-        name for name in ('STRIPE_REGISTRATION_TEAM_AMOUNT_CENTS', 'STRIPE_REGISTRATION_INDIVIDUAL_AMOUNT_CENTS')
-        if os.environ.get(name, '').strip()
-    ]
-    if legacy_cents_vars:
-        app.logger.warning(
-            'config_safety_check variables %s are no longer read; use STRIPE_REGISTRATION_*_AMOUNT in whole units',
-            ', '.join(legacy_cents_vars),
-        )
-
     database_uri = str(app.config.get('SQLALCHEMY_DATABASE_URI', '')).strip().lower()
     if database_uri.startswith('sqlite:'):
         app.logger.warning('config_safety_check SQLALCHEMY_DATABASE_URI points to SQLite in ProductionConfig')

@@ -438,13 +438,10 @@ def create_checkout_by_registration_slug(registration_slug):
         )
         payment_type = individual_role
     else:
-        amount_cents = race.registration_team_amount_cents or current_app.config.get(
-            'STRIPE_REGISTRATION_TEAM_AMOUNT',
-            50,
-        )
+        amount_cents = race.registration_team_amount_cents
         payment_type = 'team'
 
-    currency = race.registration_currency or current_app.config.get('STRIPE_CURRENCY', 'czk')
+    currency = race.registration_currency
 
     try:
         session_data = create_registration_checkout_session(
