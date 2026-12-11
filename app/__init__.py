@@ -13,7 +13,8 @@ from flask_cors import CORS
 from flask_mail import Mail
 from marshmallow import ValidationError
 from werkzeug.exceptions import RequestEntityTooLarge
-from app.config import PRODUCTION_ENV_VARS
+from app.config import LEGACY_STRIPE_ENV_VARS, PRODUCTION_ENV_VARS
+from app.services.stripe_service import stripe_config_errors
 
 # database initialization
 db = SQLAlchemy()
@@ -108,6 +109,22 @@ def log_production_config_warnings(app):
     if not app.config.get('REGISTRATION_ADMIN_EMAILS') and not str(app.config.get('ADMIN_EMAIL', '')).strip():
         app.logger.warning('config_safety_check no admin registration recipients configured (ADMIN_EMAIL/REGISTRATION_ADMIN_EMAILS)')
 
+    stripe_prefix = f"STRIPE_{str(app.config.get('STRIPE_MODE', '')).upper()}_"
+    for name in ('PUBLISHABLE_KEY', 'WEBHOOK_SECRET'):
+        if not str(app.config.get('STRIPE_' + name, '')).strip():
+            app.logger.warning('config_safety_check variable=%s is not set', stripe_prefix + name)
+
+
+def log_stripe_config(app):
+    """Say which Stripe mode is in use, and report variables that are no longer read."""
+    app.logger.info('stripe_config mode=%s', app.config.get('STRIPE_MODE'))
+    for env_name in LEGACY_STRIPE_ENV_VARS:
+        if os.environ.get(env_name, '').strip():
+            app.logger.warning(
+                'config_safety_check variable=%s is no longer read; use STRIPE_TEST_* / STRIPE_LIVE_* and STRIPE_MODE',
+                env_name,
+            )
+
 def create_app(config_class=None):
     if config_class is None:
         config_class = os.environ.get('FLASK_CONFIG', 'app.config.DevelopmentConfig')
@@ -118,6 +135,10 @@ def create_app(config_class=None):
         (isinstance(config_class, str) and config_class.endswith('ProductionConfig'))
         or (not isinstance(config_class, str) and getattr(config_class, '__name__', '') == 'ProductionConfig')
     )
+    stripe_errors = stripe_config_errors(app.config)
+    if stripe_errors:
+        raise RuntimeError('Invalid Stripe configuration: ' + ' '.join(stripe_errors))
+
     if is_production_config:
         # Unset (empty) secrets and the short dev fallbacks both fail this.
         unsafe_secret_keys = [
@@ -134,7 +155,9 @@ def create_app(config_class=None):
             )
 
         if not str(app.config.get('STRIPE_RESTRICTED_KEY', '')).strip():
-            raise RuntimeError('Missing required STRIPE_RESTRICTED_KEY for ProductionConfig.')
+            raise RuntimeError(
+                f"Missing required STRIPE_{app.config['STRIPE_MODE'].upper()}_RESTRICTED_KEY for ProductionConfig."
+            )
 
     swagger_template = {
         "components": {
@@ -237,6 +260,7 @@ def create_app(config_class=None):
 
     configure_logging(app)
     register_request_logging(app)
+    log_stripe_config(app)
 
     if is_production_config:
         log_production_config_warnings(app)

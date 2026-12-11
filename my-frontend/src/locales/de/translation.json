@@ -960,5 +960,9 @@
     "add": "Zu Team-Favoriten hinzufügen",
     "remove": "Aus Team-Favoriten entfernen",
     "saveFailed": "Favorit konnte nicht gespeichert werden: {{message}}"
+  },
+  "stripeTestMode": {
+    "admin": "Stripe-Testmodus: Anmeldezahlungen sind nicht echt, es wird kein Geld abgebucht.",
+    "public": "Testmodus: Es wird keine echte Zahlung ausgeführt. Bezahlen Sie mit einer Stripe-Testkarte, z. B. 4242 4242 4242 4242."
   }
 }

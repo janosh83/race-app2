@@ -960,5 +960,9 @@
     "add": "Add to team favourites",
     "remove": "Remove from team favourites",
     "saveFailed": "Failed to save favourite: {{message}}"
+  },
+  "stripeTestMode": {
+    "admin": "Stripe test mode: registration payments are not real and no money is charged.",
+    "public": "Test mode: no real payment is taken. Pay with a Stripe test card such as 4242 4242 4242 4242."
   }
 }

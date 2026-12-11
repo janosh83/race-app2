@@ -963,5 +963,9 @@
     "add": "Přidat do oblíbených týmu",
     "remove": "Odebrat z oblíbených týmu",
     "saveFailed": "Oblíbený bod se nepodařilo uložit: {{message}}"
+  },
+  "stripeTestMode": {
+    "admin": "Testovací režim Stripe: platby za registrace nejsou skutečné a nestrhávají se žádné peníze.",
+    "public": "Testovací režim: neprobíhá žádná skutečná platba. Zaplaťte testovací kartou Stripe, např. 4242 4242 4242 4242."
   }
 }

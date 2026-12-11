@@ -2,8 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Outlet, useNavigate } from 'react-router-dom';
 
+import { adminApi } from '../../services/adminApi';
 import { logoutAndRedirect } from '../../utils/api';
+import { logger } from '../../utils/logger';
 import LanguageSwitcher from '../LanguageSwitcher';
+import StripeTestModeBanner from '../StripeTestModeBanner';
 
 import './BrandNavbar.css';
 
@@ -11,6 +14,7 @@ function AdminLayout() {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const [navOpen, setNavOpen] = useState(false);
+  const [stripeTestMode, setStripeTestMode] = useState(false);
 
   const user = React.useMemo(() => {
     try {
@@ -27,6 +31,19 @@ function AdminLayout() {
       navigate('/race');
     }
   }, [user, navigate]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await adminApi.getStripeMode();
+        if (!cancelled) setStripeTestMode(Boolean(data?.test_mode));
+      } catch (err) {
+        logger.error('ADMIN', 'Failed to load Stripe mode', err?.message);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   // Same logout as the race view: also ends the session on the server, so the
   // refresh cookie can't log the next person on this computer back in.
@@ -73,6 +90,9 @@ function AdminLayout() {
           </div>
         </div>
       </nav>
+      {stripeTestMode && (
+        <StripeTestModeBanner message={t('stripeTestMode.admin')} className="rounded-0 py-2 text-center" />
+      )}
       <div className="container mt-4">
         <Outlet />
       </div>

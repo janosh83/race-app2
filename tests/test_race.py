@@ -669,6 +669,11 @@ def test_get_race_by_registration_slug_success(test_client, add_test_data, test_
     assert response.json["allow_team_registration"] is True
     assert response.json["allow_individual_registration"] is False
     assert isinstance(response.json["categories"], list)
+    assert response.json["payment_test_mode"] is True
+
+    test_app.config["STRIPE_MODE"] = "live"
+    response = test_client.get("/api/race/registration/jarni-jizda-2026/")
+    assert response.json["payment_test_mode"] is False
 
 
 def test_get_race_by_registration_slug_translates_categories(test_client, add_test_data, test_app):
@@ -1628,3 +1633,54 @@ def test_stripe_registration_webhook_commit_integrity_error_is_idempotent(test_c
 
 
 
+
+
+@pytest.mark.parametrize("mode, test_mode", [("test", True), ("live", False)])
+def test_stripe_mode_endpoint_reports_configured_mode(test_client, test_app, mode, test_mode):
+    """The public mode endpoint drives the test-mode banner."""
+    test_app.config["STRIPE_MODE"] = mode
+
+    response = test_client.get("/api/race/registration/stripe/mode/")
+
+    assert response.status_code == 200
+    assert response.json == {"mode": mode, "test_mode": test_mode}
+
+
+@pytest.mark.parametrize("mode, livemode", [("live", False), ("test", True)])
+def test_stripe_registration_webhook_rejects_event_of_other_mode(test_client, add_test_data, test_app, monkeypatch, caplog, mode, livemode):
+    """An event from the other Stripe mode is refused without touching registrations."""
+    test_app.config["STRIPE_MODE"] = mode
+    with test_app.app_context():
+        race = Race.query.filter_by(id=1).first()
+        team = Team(name="Mode Team")
+        category = RaceCategory(name="Mode")
+        db.session.add_all([team, category])
+        db.session.flush()
+        race.categories.append(category)
+        db.session.add(Registration(race_id=race.id, team_id=team.id, race_category_id=category.id))
+        db.session.commit()
+        team_id = team.id
+
+    monkeypatch.setattr(
+        "app.routes.race_api.registration.construct_stripe_event",
+        lambda **kwargs: {
+            "id": "evt_other_mode",
+            "type": "checkout.session.completed",
+            "livemode": livemode,
+            "data": {"object": {"id": "cs_other_mode", "metadata": {"race_id": "1", "team_id": str(team_id)}}},
+        },
+    )
+
+    response = test_client.post(
+        "/api/race/registration/stripe/webhook/",
+        data=b"{}",
+        headers={"Stripe-Signature": "test-signature"},
+    )
+
+    assert response.status_code == 400
+    assert "does not match the configured Stripe mode" in response.json["message"]
+    assert f"STRIPE_{mode.upper()}_WEBHOOK_SECRET" in caplog.text
+    with test_app.app_context():
+        registration = Registration.query.filter_by(race_id=1, team_id=team_id).first()
+        assert registration.payment_confirmed is False
+        assert registration.stripe_session_id is None

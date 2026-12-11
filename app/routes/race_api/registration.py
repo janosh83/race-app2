@@ -13,6 +13,7 @@ from app.schemas import BrevoWebhookEventSchema
 from app.services.stripe_service import construct_stripe_event
 from app.services.stripe_service import create_registration_checkout_session
 from app.services.stripe_service import get_checkout_receipt_url
+from app.services.stripe_service import stripe_mode_mismatch
 from app.utils import (
     utc_now,
     registration_mode as _registration_mode,
@@ -248,6 +249,7 @@ def get_race_by_registration_slug(registration_slug):
             'categories': categories,
             'supported_languages': race.supported_languages,
             'default_language': race.default_language,
+            'payment_test_mode': current_app.config.get('STRIPE_MODE') != 'live',
         }
     ), 200
 
@@ -502,6 +504,31 @@ def create_checkout_by_registration_slug(registration_slug):
     ), 201
 
 
+@race_registration_bp.route('/stripe/mode/', methods=['GET'])
+def get_stripe_mode():
+    """
+    Which Stripe mode payments use, for a test-mode banner.
+    ---
+    tags:
+      - Races
+    responses:
+      200:
+        description: The configured Stripe mode
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode:
+                  type: string
+                  enum: [test, live]
+                test_mode:
+                  type: boolean
+    """
+    mode = current_app.config.get('STRIPE_MODE')
+    return jsonify({'mode': mode, 'test_mode': mode != 'live'}), 200
+
+
 @race_registration_bp.route('/stripe/webhook/', methods=['POST'])
 def stripe_registration_webhook():
     """
@@ -541,6 +568,21 @@ def stripe_registration_webhook():
         return jsonify({'message': 'Invalid webhook signature.'}), 400
 
     event_payload = _to_plain_mapping(event)
+
+    stripe_mode = current_app.config.get('STRIPE_MODE')
+    if stripe_mode_mismatch(event_payload, stripe_mode):
+        # The signature matched, so STRIPE_<MODE>_WEBHOOK_SECRET holds the
+        # secret of the other mode's endpoint. Not 2xx: Stripe keeps retrying,
+        # so the payment is confirmed once the secret is fixed.
+        logger.error(
+            'Stripe webhook mode mismatch: event %s has livemode=%s but STRIPE_MODE is %s; '
+            'check STRIPE_%s_WEBHOOK_SECRET',
+            event_payload.get('id'),
+            event_payload.get('livemode'),
+            stripe_mode,
+            str(stripe_mode).upper(),
+        )
+        return jsonify({'message': 'Webhook mode does not match the configured Stripe mode.'}), 400
 
     if event_payload.get('type') != 'checkout.session.completed':
         logger.debug('Stripe webhook event type ignored: %s', event_payload.get('type'))

@@ -6,6 +6,7 @@ import { raceApi } from '../../services/raceApi';
 import { logger } from '../../utils/logger';
 import { formatMoney } from '../../utils/money';
 import LanguageSwitcher from '../LanguageSwitcher';
+import StripeTestModeBanner from '../StripeTestModeBanner';
 
 function PublicRegistrationPage() {
   const { t, i18n } = useTranslation();
@@ -333,6 +334,9 @@ function PublicRegistrationPage() {
 
           <hr />
 
+          {race.payment_test_mode && (
+            <StripeTestModeBanner message={t('stripeTestMode.public')} className="mb-3" />
+          )}
           {paymentStatus === 'verifying' && (
             <div className="alert alert-info" role="status">
               {t('publicRegistration.paymentVerifying')}

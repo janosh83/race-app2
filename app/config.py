@@ -18,6 +18,13 @@ PRODUCTION_ENV_VARS = (
     "MAIL_PASSWORD",
     "MAIL_DEFAULT_SENDER",
     "BREVO_WEBHOOK_SECRET",
+    "STRIPE_MODE",
+)
+
+STRIPE_MODES = ("test", "live")
+# Variables from before STRIPE_MODE; set ones are reported at startup.
+LEGACY_STRIPE_ENV_VARS = (
+    "STRIPE_RESTRICTED_KEY",
     "STRIPE_PUBLISHABLE_KEY",
     "STRIPE_WEBHOOK_SECRET",
 )
@@ -56,9 +63,15 @@ class Config:
     MAIL_USERNAME = env_str("MAIL_USERNAME")
     MAIL_PASSWORD = env_str("MAIL_PASSWORD")
     BREVO_WEBHOOK_SECRET = env_str("BREVO_WEBHOOK_SECRET")
-    STRIPE_RESTRICTED_KEY = env_str("STRIPE_RESTRICTED_KEY")
-    STRIPE_PUBLISHABLE_KEY = env_str("STRIPE_PUBLISHABLE_KEY")
-    STRIPE_WEBHOOK_SECRET = env_str("STRIPE_WEBHOOK_SECRET")
+
+    # Stripe: both key sets can be set side by side; STRIPE_MODE picks the one
+    # in use (default test), so going live means changing a single value.
+    # create_app() refuses to start on an unknown mode or a key of the other mode.
+    STRIPE_MODE = (env_str("STRIPE_MODE") or "test").lower()
+    _STRIPE_PREFIX = "STRIPE_LIVE_" if STRIPE_MODE == "live" else "STRIPE_TEST_"
+    STRIPE_RESTRICTED_KEY = env_str(_STRIPE_PREFIX + "RESTRICTED_KEY")
+    STRIPE_PUBLISHABLE_KEY = env_str(_STRIPE_PREFIX + "PUBLISHABLE_KEY")
+    STRIPE_WEBHOOK_SECRET = env_str(_STRIPE_PREFIX + "WEBHOOK_SECRET")
 
     # --- Per-deployment settings (environment, with defaults) ---
     CORS_ORIGINS = env_list("CORS_ORIGINS") or ["http://localhost:5173"]

@@ -60,12 +60,14 @@ BREVO_WEBHOOK_SECRET=replace-with-random-secret
 # Example generation:
 # python -c "import secrets; print(secrets.token_urlsafe(48))"
 
-# Stripe (registration payments)
+# Stripe (registration payments), see 4.3
 # Currency and prices are set per race in the Admin UI.
-# Restricted key with Checkout Session permissions.
-STRIPE_RESTRICTED_KEY=
-STRIPE_PUBLISHABLE_KEY=
-STRIPE_WEBHOOK_SECRET=
+# STRIPE_MODE (test or live, default test) picks which key set is used.
+STRIPE_MODE=test
+STRIPE_TEST_RESTRICTED_KEY=
+STRIPE_TEST_PUBLISHABLE_KEY=
+# Locally: the secret printed by `stripe listen` (see 4.4)
+STRIPE_TEST_WEBHOOK_SECRET=
 
 # Logging
 LOG_LEVEL=INFO
@@ -242,31 +244,45 @@ REGISTRATION_ADMIN_EMAILS=admin1@yourdomain.com,admin2@yourdomain.com
 
 Backend uses Stripe Checkout for registration payments.
 
-Set backend environment variables:
+Stripe keeps test and live mode apart: each mode has its own API keys and its own webhook endpoints (each with its own signing secret). The backend holds both key sets side by side and `STRIPE_MODE` picks the one in use:
 
 ```env
-# Restricted key with Checkout Session write permissions.
-STRIPE_RESTRICTED_KEY=rk_test_or_live_...
-STRIPE_PUBLISHABLE_KEY=pk_test_or_live_...
-STRIPE_WEBHOOK_SECRET=whsec_...
+STRIPE_MODE=test                      # test (default) or live
+
+STRIPE_TEST_RESTRICTED_KEY=rk_test_...
+STRIPE_TEST_PUBLISHABLE_KEY=pk_test_...
+STRIPE_TEST_WEBHOOK_SECRET=whsec_...  # of the test-mode webhook endpoint
+
+STRIPE_LIVE_RESTRICTED_KEY=rk_live_...
+STRIPE_LIVE_PUBLISHABLE_KEY=pk_live_...
+STRIPE_LIVE_WEBHOOK_SECRET=whsec_...  # of the live-mode webhook endpoint
 ```
 
-Backend key selection:
-- `STRIPE_RESTRICTED_KEY`
+Only the set of the selected mode has to be filled in. Going live is then a single change, `STRIPE_MODE=live`, plus a restart.
 
-Required permissions for `STRIPE_RESTRICTED_KEY`:
+Safety checks:
+- The backend refuses to start when `STRIPE_MODE` is not `test`/`live`, or when a key of the selected set belongs to the other mode or is the wrong kind (restricted key must start with `rk_<mode>_` or `sk_<mode>_`, publishable key with `pk_<mode>_`). `ProductionConfig` also requires the restricted key of the selected mode.
+- Webhook secrets don't show their mode. Instead the webhook rejects (400) events whose `livemode` doesn't match `STRIPE_MODE` and logs `Stripe webhook mode mismatch`; Stripe keeps retrying, so the payment is confirmed once the secret is fixed.
+- In test mode the admin pages and the public registration page show a "test mode" banner.
+- The old variables `STRIPE_RESTRICTED_KEY`, `STRIPE_PUBLISHABLE_KEY` and `STRIPE_WEBHOOK_SECRET` are no longer read; a startup warning names any that are still set.
+
+Before switching a deployment to live: test registrations and payment attempts made in test mode stay in the database, and their Stripe sessions can't be looked up with live keys. Delete test races/registrations first.
+
+Required permissions for the restricted keys:
 - `Checkout Sessions: Write` (required; backend creates sessions)
 - `Checkout Sessions: Read` (recommended; useful for operational checks)
 - `Payment Intents: Read` (required for resolving receipt URL in confirmation emails)
 - `Charges: Read` (required fallback for resolving receipt URL)
-- `Webhooks: not required on API key` (signature validation uses `STRIPE_WEBHOOK_SECRET`)
+- `Webhooks: not required on API key` (signature validation uses the webhook secret)
 
 How to configure restricted key in Stripe Dashboard:
 1. Open `Developers -> API keys`.
 2. Create or edit a Restricted key.
 3. Enable the permissions listed above.
-4. Use that key value as `STRIPE_RESTRICTED_KEY` in backend environment.
+4. Use that key value as `STRIPE_TEST_RESTRICTED_KEY` / `STRIPE_LIVE_RESTRICTED_KEY`.
 5. Repeat for both Test mode and Live mode (permissions are configured separately).
+
+Webhook endpoints in Stripe Dashboard: add the endpoint URL below (event `checkout.session.completed`) once in test mode and once in live mode, and put each endpoint's signing secret into `STRIPE_TEST_WEBHOOK_SECRET` / `STRIPE_LIVE_WEBHOOK_SECRET`.
 
 Webhook endpoint in backend:
 
@@ -304,17 +320,17 @@ stripe listen --forward-to localhost:5000/api/race/registration/stripe/webhook/
 ```
 
 CLI prints a webhook signing secret like `whsec_...`.
-Copy it into backend `.env`:
+Copy it into backend `.env` (with `STRIPE_MODE=test`):
 
 ```env
-STRIPE_WEBHOOK_SECRET=whsec_...
+STRIPE_TEST_WEBHOOK_SECRET=whsec_...
 ```
 
-4) Trigger a test event:
+The secret normally stays the same between `stripe listen` runs, so this is a one-time step; `stripe listen --print-secret` shows the current one.
 
-```bash
-stripe trigger checkout.session.completed
-```
+4) Pay a registration: open a race's public registration page, submit it and pay in Stripe Checkout with the test card `4242 4242 4242 4242` (any future expiry date, any CVC).
+
+Don't use `stripe trigger checkout.session.completed`: its events carry no `race_id`/`team_id` metadata, so the backend answers `200 Event ignored` and no registration changes.
 
 5) Verify behavior:
 - backend logs contain webhook processing with `request_id`,
@@ -437,9 +453,14 @@ ADMIN_EMAIL=admin@yourdomain.com
 REGISTRATION_ADMIN_EMAILS=admin1@yourdomain.com,admin2@yourdomain.com
 BREVO_WEBHOOK_SECRET=replace-with-random-secret
 
-STRIPE_RESTRICTED_KEY=rk_live_...
-STRIPE_PUBLISHABLE_KEY=pk_live_...
-STRIPE_WEBHOOK_SECRET=whsec_...
+# test while trying the app out; switch to live when real payments start (4.3)
+STRIPE_MODE=test
+STRIPE_TEST_RESTRICTED_KEY=rk_test_...
+STRIPE_TEST_PUBLISHABLE_KEY=pk_test_...
+STRIPE_TEST_WEBHOOK_SECRET=whsec_...
+STRIPE_LIVE_RESTRICTED_KEY=rk_live_...
+STRIPE_LIVE_PUBLISHABLE_KEY=pk_live_...
+STRIPE_LIVE_WEBHOOK_SECRET=whsec_...
 
 LOG_LEVEL=INFO
 ```
@@ -551,9 +572,10 @@ npm run lint:fix
 - **Auth redirect loops:** verify `VITE_API_URL` points to the correct backend URL.
 - **Emails not sending:** verify SMTP credentials, sender identity, and backend logs.
 - **Map not loading:** verify `VITE_MAPY_API_KEY` is present and valid.
-- **Stripe checkout fails:** verify `STRIPE_RESTRICTED_KEY` has `Checkout Sessions: Write` and frontend/backend URLs for return links.
+- **Backend won't start, `Invalid Stripe configuration`:** a key doesn't match `STRIPE_MODE`; the message names the variable.
+- **Stripe checkout fails:** verify the restricted key of the selected mode (`STRIPE_<MODE>_RESTRICTED_KEY`) has `Checkout Sessions: Write` and frontend/backend URLs for return links.
 - **Receipt URL missing in confirmation email:** verify restricted key has `Payment Intents: Read` and `Charges: Read`.
-- **Stripe webhook rejected:** verify `STRIPE_WEBHOOK_SECRET` and request signature source.
+- **Stripe webhook rejected:** verify `STRIPE_<MODE>_WEBHOOK_SECRET` is the signing secret of the endpoint in the same Stripe mode (locally: the `stripe listen` secret). `Stripe webhook mode mismatch` in the log means it holds the other mode's secret.
 - **Brevo webhook rejected (401):** verify `BREVO_WEBHOOK_SECRET` matches the `X-Brevo-Webhook-Secret` header Brevo sends.
 - **Brevo webhook returns 400:** verify payload contains `event` and at least one identity (`message-id`/`message_id`/`messageId`/`smtp-id`/`smtp_id` or recipient `email`).
 - **Missing request logs:** verify `LOG_LEVEL` is `INFO` or lower (`LOG_REQUESTS` in `app/config.py` must be `True`).
