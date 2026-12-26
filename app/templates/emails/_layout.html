@@ -10,7 +10,7 @@
 </head>
 <body style="margin: 0; padding: 0; background-color: {{ page_bg }};">
     {#- Preheader: the preview line inbox lists show next to the subject. -#}
-    <div style="display: none; max-height: 0; overflow: hidden; opacity: 0; mso-hide: all;">{% block preheader %}{% endblock %}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</div>
+    <div data-plain-text="skip" style="display: none; max-height: 0; overflow: hidden; opacity: 0; mso-hide: all;">{% block preheader %}{% endblock %}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: {{ page_bg }};">
         <tr>
             <td align="center" style="padding: 24px 12px;">

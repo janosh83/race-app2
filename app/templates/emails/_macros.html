@@ -24,14 +24,17 @@
 </table>
 {%- endmacro %}
 
-{#- people: dicts with name and email; one row each, name above a mail link. -#}
+{#- people: dicts with name and email; one row each, name above a mail link.
+    The <div> keeps a blank line between people in the plain-text version. -#}
 {% macro people(rows) -%}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 16px; background-color: {{ panel_bg }}; border: 1px solid {{ panel_border }}; border-radius: 8px; border-collapse: separate;">
     {%- for person in rows %}
     <tr>
         <td style="padding: 10px 16px;{% if not loop.first %} border-top: 1px solid {{ panel_border }};{% endif %} font-family: {{ font }}; font-size: 15px; line-height: 1.4; color: {{ text }};">
-            <strong>{{ person.name or person.email }}</strong><br>
-            <a href="mailto:{{ person.email }}" style="font-size: 14px; color: {{ accent }}; word-break: break-all;">{{ person.email }}</a>
+            <div>
+                {%- if person.name %}<strong>{{ person.name }}</strong><br>{% endif -%}
+                <a href="mailto:{{ person.email }}" style="font-size: 14px; color: {{ accent }}; word-break: break-all;">{{ person.email }}</a>
+            </div>
         </td>
     </tr>
     {%- endfor %}
@@ -57,8 +60,9 @@
 <p style="margin: 0 0 12px; font-family: {{ font }}; font-size: 13px; line-height: 1.5; color: {{ muted }};">{{ label }}</p>
 {%- endmacro %}
 
-{#- The raw link under a button, for clients that block buttons or links. -#}
+{#- The raw link under a button, for clients that block buttons or links.
+    Left out of the plain-text version, where the button already shows the URL. -#}
 {% macro fallback_link(url, label) -%}
-<p style="margin: 0 0 12px; font-family: {{ font }}; font-size: 13px; line-height: 1.5; color: {{ muted }};">{{ label }}<br>
+<p data-plain-text="skip" style="margin: 0 0 12px; font-family: {{ font }}; font-size: 13px; line-height: 1.5; color: {{ muted }};">{{ label }}<br>
     <a href="{{ url }}" target="_blank" style="color: {{ accent }}; word-break: break-all;">{{ url }}</a></p>
 {%- endmacro %}

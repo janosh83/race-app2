@@ -9,6 +9,7 @@ from flask_mail import Message
 from flask import current_app, render_template
 from app import mail
 from app.constants import SUPPORTED_LANGUAGES, DEFAULT_LANGUAGE
+from app.services.email_text import html_to_text
 
 _MONTHS_EN = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 
@@ -70,6 +71,10 @@ class EmailService:
         Returns:
             dict: Structured result with success/error/provider fields
         """
+        if body_text is None and body_html:
+            # A text part next to the HTML one: spam filters score HTML-only
+            # mail worse, and text-only readers need it.
+            body_text = html_to_text(body_html)
         try:
             msg = Message(
                 subject=subject,

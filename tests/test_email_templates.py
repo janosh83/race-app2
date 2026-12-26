@@ -5,6 +5,7 @@ import pytest
 
 from app.constants import SUPPORTED_LANGUAGES
 from app.services.email_service import EmailService, format_amount, format_datetime_utc
+from app.services.email_text import html_to_text
 
 
 @pytest.fixture
@@ -92,7 +93,7 @@ def test_admin_notification(sent, lang):
     html = sent[0]['html']
     assert 'Night Owls' in html and 'Forest Run' in html
     assert 'Alex Runner' in html and 'mailto:alex@example.com' in html
-    assert html.count('noname@example.com') == 3  # shown as name, link text and href
+    assert html.count('noname@example.com') == 2  # no name: only link text and href
     assert format_amount(5000, 'eur', lang) in html
     assert 'cs_test_abc' in html
     assert '09:05 UTC' in html
@@ -105,6 +106,54 @@ def test_password_reset(sent, lang):
     assert html.count('/reset-password?token=tok456') == 3  # button, fallback text, fallback href
     assert '#0f766e' in html  # app accent colour
     assert '{{' not in html and 'font-family: ;' not in html
+
+
+@pytest.mark.parametrize('lang', SUPPORTED_LANGUAGES)
+def test_plain_text_versions_are_readable(sent, lang):
+    _send_confirmation(lang, payment_amount_cents=5000, payment_currency='czk', payment_reference='cs_test_abc')
+    EmailService.send_password_reset_email('user@example.com', 'tok456', language=lang)
+    for message in sent:
+        text = html_to_text(message['html'])
+        assert '<' not in text and '{{' not in text
+        assert '\n\n\n' not in text
+    confirmation, reset = (html_to_text(m['html']) for m in sent)
+    # Each link once: the fallback copy under the button is left out.
+    assert confirmation.count('/reset-password?token=tok123') == 1
+    assert reset.count('/reset-password?token=tok456') == 1
+    assert 'runner@example.com' in confirmation
+    assert ': Night Owls\n' in confirmation  # table rows become "label: value"
+
+
+def test_html_to_text():
+    html = (
+        '<html><head><title>T</title><style>p {}</style></head><body>'
+        '<div data-plain-text="skip">preview line</div>'
+        '<h1>Hello</h1><p>First\n   line<br>second</p>'
+        '<table><tr><td>Team</td><td> <b>Owls</b> </td></tr><tr><td>Race</td><td>Run</td></tr></table>'
+        '<p><a href="https://x.test/a">Open</a> or <a href="mailto:a@b.c">a@b.c</a>'
+        ' or <a href="https://x.test/b">https://x.test/b</a></p>'
+        '<p>1&nbsp;250,00&nbsp;CZK</p>'
+        '</body></html>'
+    )
+    assert html_to_text(html) == (
+        'Hello\n\n'
+        'First line\nsecond\n\n'
+        'Team: Owls\nRace: Run\n\n'
+        'Open (https://x.test/a) or a@b.c or https://x.test/b\n\n'
+        '1 250,00 CZK\n'
+    )
+    assert html_to_text(None) == ''
+
+
+def test_send_includes_plain_text_part(test_app, monkeypatch):
+    sent_messages = []
+    monkeypatch.setattr('app.services.email_service.mail.send', sent_messages.append)
+    with test_app.app_context():
+        assert EmailService.send_password_reset_email('user@example.com', 'tok789', language='en')
+    message = sent_messages[0]
+    assert message.html and message.body
+    assert '/reset-password?token=tok789' in message.body
+    assert '<' not in message.body
 
 
 def test_format_amount():
