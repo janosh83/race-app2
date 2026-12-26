@@ -123,6 +123,10 @@ def _notify_admins_registration_completed(race, team, registration, payment_atte
                 admin_email=admin_email,
                 race_name=race.name if race else f'Race #{registration.race_id}',
                 team_name=team.name if team else f'Team #{registration.team_id}',
+                team_members=[
+                    {'name': member.name, 'email': member.email}
+                    for member in (team.members if team else [])
+                ],
                 registration_mode=_registration_mode(race) if race else None,
                 registration_id=registration.id,
                 race_id=registration.race_id,

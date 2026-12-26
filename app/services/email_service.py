@@ -195,6 +195,7 @@ class EmailService:
         body_html = render_template(
             f'emails/{lang}/registration_confirmation.html',
             lang=lang,
+            user_email=user_email,
             user_name=user_name,
             race_name=race_name,
             team_name=team_name,
@@ -222,23 +223,28 @@ class EmailService:
         payment_currency=None,
         payment_reference=None,
         payment_confirmed_at=None,
+        team_members=None,
         return_result=False,
     ):
-        """Send an admin notification when registration payment is confirmed."""
+        """Send an admin notification when registration payment is confirmed.
+
+        team_members: list of {'name': ..., 'email': ...} dicts.
+        """
         lang = EmailService._get_template_language(language)
         mode_display = registration_mode
         amount_display = format_amount(payment_amount_cents, payment_currency, lang)
 
         subjects = {
-            'en': f'Registration completed: {team_name} / {race_name}',
-            'cs': f'Registrace dokončena: {team_name} / {race_name}',
-            'de': f'Registrierung abgeschlossen: {team_name} / {race_name}',
+            'en': f'New registration: {team_name} / {race_name}',
+            'cs': f'Nová registrace: {team_name} / {race_name}',
+            'de': f'Neue Registrierung: {team_name} / {race_name}',
         }
         subject = subjects.get(lang, subjects['en'])
         template_context = {
             "lang": lang,
             "race_name": race_name,
             "team_name": team_name,
+            "team_members": team_members or [],
             "mode_display": mode_display,
             "registration_id": registration_id,
             "race_id": race_id,

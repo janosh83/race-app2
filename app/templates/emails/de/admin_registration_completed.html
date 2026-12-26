@@ -1,16 +1,20 @@
 {% extends "emails/_layout.html" %}
-{% from "emails/_macros.html" import badge, heading, details %}
+{% from "emails/_macros.html" import heading, details, people %}
 
-{% block title %}Registrierung abgeschlossen{% endblock %}
+{% block title %}Neue Registrierung{% endblock %}
 {% block preheader %}{{ team_name }} · {{ race_name }}{% if amount_display %} · {{ amount_display }}{% endif %}{% endblock %}
 {% block eyebrow %}{{ race_name }}{% endblock %}
-{% block heading %}Registrierung abgeschlossen{% endblock %}
+{% block heading %}Neue Registrierung{% endblock %}
 
 {% block content %}
-{{ badge('Zahlung bestätigt') }}
 <p style="margin: 0 0 20px;">Ein Team hat seine Anmeldung bezahlt.</p>
 
 {{ details([('Team', team_name), ('Rennen', race_name), ('Betrag', amount_display), ('Bezahlt am', payment_confirmed_at), ('Zahlungsart', payment_type), ('Modus', mode_display)]) }}
+
+{% if team_members %}
+{{ heading('Teammitglieder') }}
+{{ people(team_members) }}
+{% endif %}
 
 {{ heading('Referenz') }}
 {{ details([('Registrierungs-ID', registration_id), ('Renn-ID', race_id), ('Team-ID', team_id), ('Stripe-Session', payment_reference)]) }}

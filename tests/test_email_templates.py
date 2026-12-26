@@ -47,6 +47,7 @@ def test_confirmation_with_payment(sent, lang):
     )
     html = sent[0]['html']
     assert 'Hi Alex!' in html
+    assert 'runner@example.com' in html  # the address they sign in with
     assert 'Night Owls' in html and 'Mixed' in html
     assert '/reset-password?token=tok123' in html
     assert format_amount(125000, 'czk', lang) in html
@@ -83,9 +84,15 @@ def test_admin_notification(sent, lang):
         payment_currency='eur',
         payment_reference='cs_test_abc',
         payment_confirmed_at=datetime(2026, 12, 26, 9, 5),
+        team_members=[
+            {'name': 'Alex Runner', 'email': 'alex@example.com'},
+            {'name': None, 'email': 'noname@example.com'},
+        ],
     )
     html = sent[0]['html']
     assert 'Night Owls' in html and 'Forest Run' in html
+    assert 'Alex Runner' in html and 'mailto:alex@example.com' in html
+    assert html.count('noname@example.com') == 3  # shown as name, link text and href
     assert format_amount(5000, 'eur', lang) in html
     assert 'cs_test_abc' in html
     assert '09:05 UTC' in html

@@ -1,16 +1,20 @@
 {% extends "emails/_layout.html" %}
-{% from "emails/_macros.html" import badge, heading, details %}
+{% from "emails/_macros.html" import heading, details, people %}
 
-{% block title %}Registrace dokončena{% endblock %}
+{% block title %}Nová registrace{% endblock %}
 {% block preheader %}{{ team_name }} · {{ race_name }}{% if amount_display %} · {{ amount_display }}{% endif %}{% endblock %}
 {% block eyebrow %}{{ race_name }}{% endblock %}
-{% block heading %}Registrace dokončena{% endblock %}
+{% block heading %}Nová registrace{% endblock %}
 
 {% block content %}
-{{ badge('Platba potvrzena') }}
 <p style="margin: 0 0 20px;">Tým zaplatil svou registraci.</p>
 
 {{ details([('Tým', team_name), ('Závod', race_name), ('Částka', amount_display), ('Zaplaceno', payment_confirmed_at), ('Typ platby', payment_type), ('Režim', mode_display)]) }}
+
+{% if team_members %}
+{{ heading('Členové týmu') }}
+{{ people(team_members) }}
+{% endif %}
 
 {{ heading('Reference') }}
 {{ details([('ID registrace', registration_id), ('ID závodu', race_id), ('ID týmu', team_id), ('Stripe session', payment_reference)]) }}

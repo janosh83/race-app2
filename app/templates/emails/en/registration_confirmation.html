@@ -22,6 +22,7 @@
 {% endif %}
 
 {{ heading('Set up your account access') }}
+{{ details([('Sign-in email', user_email)]) }}
 <p style="margin: 0;">Please first set your password for your race account:</p>
 {{ button(reset_link, 'Set your password') }}
 {{ small('This link will expire in 7 days.') }}

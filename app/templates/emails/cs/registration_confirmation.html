@@ -22,6 +22,7 @@
 {% endif %}
 
 {{ heading('Nastavení přístupu do závodní aplikace') }}
+{{ details([('Přihlašovací e-mail', user_email)]) }}
 <p style="margin: 0;">Nejdřív si prosím nastav heslo ke svému závodnímu účtu:</p>
 {{ button(reset_link, 'Nastavit heslo') }}
 {{ small('Tento odkaz vyprší za 7 dní.') }}

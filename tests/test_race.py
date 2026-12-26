@@ -1173,6 +1173,9 @@ def test_stripe_registration_webhook_sends_admin_notification_when_configured(te
     assert admin_calls[0]["team_id"] == team_id
     assert admin_calls[0]["language"] == "cs"
     assert admin_calls[0]["payment_type"] == "driver"
+    assert admin_calls[0]["team_members"] == [
+        {"name": "Webhook Admin User", "email": "webhook-admin-user@example.com"},
+    ]
 
     with test_app.app_context():
         registration = Registration.query.filter_by(race_id=race_id, team_id=team_id).first()

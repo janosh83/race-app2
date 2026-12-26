@@ -22,6 +22,7 @@
 {% endif %}
 
 {{ heading('Zugang zum Konto einrichten') }}
+{{ details([('Anmelde-E-Mail', user_email)]) }}
 <p style="margin: 0;">Bitte legen Sie zuerst ein Passwort für Ihr Rennkonto fest:</p>
 {{ button(reset_link, 'Passwort festlegen') }}
 {{ small('Dieser Link läuft in 7 Tagen ab.') }}
