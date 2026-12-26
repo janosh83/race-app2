@@ -242,7 +242,7 @@ class EmailService:
         subjects = {
             'en': f'New registration: {team_name} / {race_name}',
             'cs': f'Nová registrace: {team_name} / {race_name}',
-            'de': f'Neue Registrierung: {team_name} / {race_name}',
+            'de': f'Neue Anmeldung: {team_name} / {race_name}',
         }
         subject = subjects.get(lang, subjects['en'])
         template_context = {
