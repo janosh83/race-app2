@@ -47,6 +47,8 @@ def serialize_race(race, name=None, description=None, race_greeting=None, places
     "name": name if name is not None else race.name,
     "description": description if description is not None else race.description,
     "race_greeting": race_greeting if race_greeting is not None else race.race_greeting,
+    "contact_email": race.contact_email,
+    "contact_note": race.contact_note,
     "finish_description": places.get("finish_description", race.finish_description),
     "finish_latitude": race.finish_latitude,
     "finish_longitude": race.finish_longitude,
@@ -84,6 +86,7 @@ def serialize_race_translation(translation):
     "name": translation.name,
     "description": translation.description,
     "race_greeting": translation.race_greeting,
+    "contact_note": translation.contact_note,
     "finish_description": translation.finish_description,
     "bivak_1_name": translation.bivak_1_name,
     "bivak_2_name": translation.bivak_2_name,
@@ -283,6 +286,8 @@ def create_race():
     new_race = Race(name=data['name'],
                     description=data['description'],
                     race_greeting=data.get('race_greeting'),
+                    contact_email=data.get('contact_email') or None,
+                    contact_note=data.get('contact_note') or None,
                     finish_description=data.get('finish_description'),
                     finish_latitude=data.get('finish_latitude'),
                     finish_longitude=data.get('finish_longitude'),
@@ -343,6 +348,12 @@ def update_race(race_id):
                 type: string
               race_greeting:
                 type: string
+              contact_email:
+                type: string
+                description: Shown in the registration email
+              contact_note:
+                type: string
+                description: Extra contact line in the registration email
               start_showing_checkpoints_at:
                 type: string
                 format: date-time
@@ -435,6 +446,9 @@ def update_race(race_id):
         race.description = data.get('description')
     if 'race_greeting' in data:
         race.race_greeting = data.get('race_greeting')
+    for field in ('contact_email', 'contact_note'):
+        if field in data:
+            setattr(race, field, data.get(field) or None)
     for field in RACE_LOCATION_FIELDS:
       if field in data:
         setattr(race, field, data.get(field))
@@ -654,6 +668,8 @@ def create_race_translation(race_id):
                 type: string
               race_greeting:
                 type: string
+              contact_note:
+                type: string
             required:
               - language
               - name
@@ -690,6 +706,7 @@ def create_race_translation(race_id):
         name=validated["name"],
         description=validated.get("description"),
         race_greeting=validated.get("race_greeting"),
+        contact_note=validated.get("contact_note") or None,
         **{field: (validated.get(field) or None) for field in RACE_PLACE_NAME_FIELDS},
     )
     db.session.add(translation)
@@ -734,6 +751,8 @@ def update_race_translation(race_id, language):
                 type: string
               race_greeting:
                 type: string
+              contact_note:
+                type: string
     responses:
       200:
         description: Translation updated
@@ -767,6 +786,9 @@ def update_race_translation(race_id, language):
         translation.description = validated["description"]
     if "race_greeting" in validated:
         translation.race_greeting = validated["race_greeting"]
+    if "contact_note" in validated:
+        # Empty means "use the race's own note".
+        translation.contact_note = validated["contact_note"] or None
     for field in RACE_PLACE_NAME_FIELDS:
         if field in validated:
             # Empty means "use the race's own name".

@@ -20,6 +20,8 @@ export default function RaceForm({ race = null, checkpoints = [], onSaved = null
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [raceGreeting, setRaceGreeting] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [contactNote, setContactNote] = useState('');
   const [finishDescription, setFinishDescription] = useState('');
   const [finishCoords, setFinishCoords] = useState('');
   const [bivak1Name, setBivak1Name] = useState('');
@@ -52,6 +54,8 @@ export default function RaceForm({ race = null, checkpoints = [], onSaved = null
       setName(race.name || '');
       setDescription(race.description || '');
       setRaceGreeting(race.race_greeting || '');
+      setContactEmail(race.contact_email || '');
+      setContactNote(race.contact_note || '');
       setFinishDescription(race.finish_description || '');
       setDefaultLanguage(race.default_language || '');
       setSupportedLanguages(Array.isArray(race.supported_languages) ? race.supported_languages : []);
@@ -94,6 +98,8 @@ export default function RaceForm({ race = null, checkpoints = [], onSaved = null
       setName('');
       setDescription('');
       setRaceGreeting('');
+      setContactEmail('');
+      setContactNote('');
       setFinishDescription('');
       setFinishCoords('');
       setBivak1Name('');
@@ -220,6 +226,8 @@ export default function RaceForm({ race = null, checkpoints = [], onSaved = null
         name,
         description,
         race_greeting: raceGreeting.trim() || null,
+        contact_email: contactEmail.trim() || null,
+        contact_note: contactNote.trim() || null,
         finish_description: finishDescription.trim() || null,
         default_language: defaultLanguage || null,
         supported_languages: supportedLanguages.length > 0 ? supportedLanguages : null,
@@ -331,6 +339,30 @@ export default function RaceForm({ race = null, checkpoints = [], onSaved = null
               aria-describedby="race-greeting-help"
             />
             <div id="race-greeting-help" className="form-text">{t('admin.raceForm.raceGreetingHelp')}</div>
+          </div>
+          <div className="mb-3">
+            <label className="form-label" htmlFor="race-contact-email">{t('admin.raceForm.fieldContactEmail')}</label>
+            <input
+              id="race-contact-email"
+              type="email"
+              className="form-control"
+              value={contactEmail}
+              onChange={e => setContactEmail(e.target.value)}
+              aria-describedby="race-contact-email-help"
+            />
+            <div id="race-contact-email-help" className="form-text">{t('admin.raceForm.contactEmailHelp')}</div>
+          </div>
+          <div className="mb-3">
+            <label className="form-label" htmlFor="race-contact-note">{t('admin.raceForm.fieldContactNote')}</label>
+            <input
+              id="race-contact-note"
+              className="form-control"
+              value={contactNote}
+              onChange={e => setContactNote(e.target.value)}
+              maxLength={255}
+              aria-describedby="race-contact-note-help"
+            />
+            <div id="race-contact-note-help" className="form-text">{t('admin.raceForm.contactNoteHelp')}</div>
           </div>
           <div>
             <label className="form-label" htmlFor="race-description">{t('admin.raceForm.fieldDescription')}</label>
@@ -698,6 +730,7 @@ export default function RaceForm({ race = null, checkpoints = [], onSaved = null
             name: t('admin.raceForm.translationFieldName'),
             description: t('admin.raceForm.translationFieldDescription'),
             race_greeting: t('admin.raceForm.translationFieldRaceGreeting'),
+            ...(race.contact_note ? { contact_note: t('admin.raceForm.translationFieldContactNote') } : {}),
             // Place names only for places the race has; empty = the original name.
             ...(race.finish_description ? { finish_description: t('admin.raceForm.translationFieldFinish') } : {}),
             ...(race.bivak_1_name ? { bivak_1_name: t('admin.raceForm.translationFieldBivak', { index: 1 }) } : {}),
@@ -706,6 +739,7 @@ export default function RaceForm({ race = null, checkpoints = [], onSaved = null
           placeholders={{
             name: race.name,
             race_greeting: race.race_greeting,
+            contact_note: race.contact_note,
             finish_description: race.finish_description,
             bivak_1_name: race.bivak_1_name,
             bivak_2_name: race.bivak_2_name,

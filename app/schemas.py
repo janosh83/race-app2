@@ -170,6 +170,8 @@ class RaceCreateSchema(Schema):
         load_default=DEFAULT_LANGUAGE,
     )
     race_greeting = fields.String(load_default="", allow_none=True)
+    contact_email = fields.Email(load_default=None, allow_none=True, validate=validate.Length(max=255))
+    contact_note = fields.String(load_default=None, allow_none=True, validate=validate.Length(max=255))
     registration_slug = fields.String(
         load_default=None,
         allow_none=True,
@@ -262,6 +264,8 @@ class RaceUpdateSchema(Schema):
     )
     default_language = fields.String(validate=validate.OneOf(SUPPORTED_LANGUAGES))
     race_greeting = fields.String(allow_none=True)
+    contact_email = fields.Email(allow_none=True, validate=validate.Length(max=255))
+    contact_note = fields.String(allow_none=True, validate=validate.Length(max=255))
     registration_slug = fields.String(
         allow_none=True,
         validate=validate.Regexp(r"^[a-z0-9]+(?:-[a-z0-9]+)*$", error="registration_slug must be lowercase kebab-case"),
@@ -327,6 +331,7 @@ class RaceTranslationCreateSchema(Schema):
     name = fields.String(required=True, validate=validate.Length(min=1))
     description = fields.String(load_default="")
     race_greeting = fields.String(load_default=None, allow_none=True)
+    contact_note = fields.String(load_default=None, allow_none=True, validate=validate.Length(max=255))
     finish_description = fields.String(load_default=None, allow_none=True, validate=validate.Length(max=255))
     bivak_1_name = fields.String(load_default=None, allow_none=True, validate=validate.Length(max=100))
     bivak_2_name = fields.String(load_default=None, allow_none=True, validate=validate.Length(max=100))
@@ -336,6 +341,7 @@ class RaceTranslationUpdateSchema(Schema):
     name = fields.String(validate=validate.Length(min=1))
     description = fields.String()
     race_greeting = fields.String(allow_none=True)
+    contact_note = fields.String(allow_none=True, validate=validate.Length(max=255))
     finish_description = fields.String(allow_none=True, validate=validate.Length(max=255))
     bivak_1_name = fields.String(allow_none=True, validate=validate.Length(max=100))
     bivak_2_name = fields.String(allow_none=True, validate=validate.Length(max=100))

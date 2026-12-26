@@ -30,6 +30,9 @@ class Race(db.Model):
     supported_languages = db.Column(db.JSON, nullable=False, default=lambda: list(SUPPORTED_LANGUAGES))
     default_language = db.Column(db.String(5), nullable=False, default=DEFAULT_LANGUAGE)
     race_greeting = db.Column(db.String(255), nullable=True)
+    # Shown in the registration email; empty contact_email falls back to SUPPORT_EMAIL.
+    contact_email = db.Column(db.String(255), nullable=True)
+    contact_note = db.Column(db.String(255), nullable=True)
     translations = db.relationship('RaceTranslation', backref='race', cascade="all, delete-orphan", lazy=True)
     checkpoints = db.relationship('Checkpoint', backref='race', cascade="all, delete-orphan", lazy=True)
     tasks = db.relationship('Task', backref='race', cascade="all, delete-orphan", lazy=True)
@@ -62,6 +65,8 @@ class RaceTranslation(db.Model):
     name = db.Column(db.String(100), nullable=False)
     description = db.Column(db.Text)
     race_greeting = db.Column(db.String(255), nullable=True)
+    # Empty means "use the race's own contact note".
+    contact_note = db.Column(db.String(255), nullable=True)
     # Map place names; empty means "use the race's own name".
     finish_description = db.Column(db.String(255), nullable=True)
     bivak_1_name = db.Column(db.String(100), nullable=True)

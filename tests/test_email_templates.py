@@ -45,8 +45,12 @@ def test_confirmation_with_payment(sent, lang):
         payment_reference='cs_test_abc',
         payment_confirmed_at=datetime(2026, 12, 26, 9, 5, 7, 123456),
         payment_receipt_url='https://pay.stripe.com/receipts/r1',
+        contact_email='crew@example.com',
+        contact_note='Ask in the team chat.',
     )
     html = sent[0]['html']
+    assert 'mailto:crew@example.com' in html
+    assert 'Ask in the team chat.' in html
     assert 'Hi Alex!' in html
     assert 'runner@example.com' in html  # the address they sign in with
     assert 'Night Owls' in html and 'Mixed' in html
@@ -67,6 +71,7 @@ def test_confirmation_without_payment_claims_no_payment(sent, lang):
     for paid_badge in ('Payment confirmed', 'Platba potvrzena', 'Zahlung bestätigt'):
         assert paid_badge not in html
     assert '/reset-password?token=tok123' in html
+    assert 'mailto:' not in html  # no contact email set, no contact line
 
 
 @pytest.mark.parametrize('lang', SUPPORTED_LANGUAGES)

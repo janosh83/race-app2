@@ -20,6 +20,7 @@ from app.utils import (
     resolve_language as _resolve_language,
     resolve_race_category_name as _resolve_race_category_name,
     resolve_race_greeting as _resolve_race_greeting,
+    resolve_race_contact_note as _resolve_race_contact_note,
     resolve_race_name as _resolve_race_name,
 )
 
@@ -705,6 +706,8 @@ def stripe_registration_webhook():
                     payment_confirmed_at=receipt_confirmed_at,
                     payment_receipt_url=receipt_url,
                     race_greeting=_resolve_race_greeting(race, email_language),
+                    contact_email=race.contact_email,
+                    contact_note=_resolve_race_contact_note(race, email_language),
                     return_result=True,
                 )
             except (OSError, ValueError, TypeError) as exc:

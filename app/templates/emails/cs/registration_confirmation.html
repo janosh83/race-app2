@@ -31,8 +31,8 @@
 <p style="margin: 20px 0 16px;">Po nastavení hesla se budeš moci do závodní aplikace přihlásit. Hlavně ale najdeš v aplikaci seznam checkpointů, mapu,
 seznam úkolů, místo cíle a další důležité informace.</p>
 
-<p style="margin: 0 0 16px;">Pokud budeš mít k aplikaci nějaké dotazy, napiš nám na e-mail {{ link('mailto:crew@picnicadventures.com', 'crew@picnicadventures.com') }}
-nebo se ptej v rámci WhatsApp skupiny.</p>
+{% if contact_email %}<p style="margin: 0 0 16px;">Pokud budeš mít k aplikaci nějaké dotazy, napiš nám na e-mail {{ link('mailto:' ~ contact_email, contact_email) }}.</p>{% endif %}
+{% if contact_note %}<p style="margin: 0 0 16px;">{{ contact_note }}</p>{% endif %}
 
 <p style="margin: 24px 0 16px; font-size: 18px;">&#127937; Ať se daří!</p>
 

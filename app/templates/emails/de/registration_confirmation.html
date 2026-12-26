@@ -31,8 +31,8 @@
 <p style="margin: 20px 0 16px;">Nach dem Festlegen des Passworts können Sie sich in der Renn-App anmelden. Vor allem finden Sie dort die Liste der Checkpoints, die Karte,
 die Aufgabenliste, den Zielort und weitere wichtige Informationen.</p>
 
-<p style="margin: 0 0 16px;">Wenn Sie Fragen zur App haben, schreiben Sie uns an {{ link('mailto:crew@picnicadventures.com', 'crew@picnicadventures.com') }}
-oder fragen Sie in der WhatsApp-Gruppe.</p>
+{% if contact_email %}<p style="margin: 0 0 16px;">Wenn Sie Fragen zur App haben, schreiben Sie uns an {{ link('mailto:' ~ contact_email, contact_email) }}.</p>{% endif %}
+{% if contact_note %}<p style="margin: 0 0 16px;">{{ contact_note }}</p>{% endif %}
 
 <p style="margin: 24px 0 16px; font-size: 18px;">&#127937; Viel Glück!</p>
 

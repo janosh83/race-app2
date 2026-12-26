@@ -31,8 +31,8 @@
 <p style="margin: 20px 0 16px;">After setting your password, you will be able to sign in to the race app. Most importantly, in the app you will find the list of checkpoints, the map,
 the list of tasks, the finish location, and other important information.</p>
 
-<p style="margin: 0 0 16px;">If you have any questions about the app, write to us at {{ link('mailto:crew@picnicadventures.com', 'crew@picnicadventures.com') }}
-or ask in the WhatsApp group.</p>
+{% if contact_email %}<p style="margin: 0 0 16px;">If you have any questions about the app, write to us at {{ link('mailto:' ~ contact_email, contact_email) }}.</p>{% endif %}
+{% if contact_note %}<p style="margin: 0 0 16px;">{{ contact_note }}</p>{% endif %}
 
 <p style="margin: 24px 0 16px; font-size: 18px;">&#127937; Good luck!</p>
 

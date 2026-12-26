@@ -149,6 +149,8 @@ class EmailService:
         payment_confirmed_at=None,
         payment_receipt_url=None,
         race_greeting=None,
+        contact_email=None,
+        contact_note=None,
         return_result=False,
     ):
         """
@@ -208,6 +210,8 @@ class EmailService:
             reset_link=reset_link,
             payment=payment,
             race_greeting=resolved_race_greeting,
+            contact_email=contact_email,
+            contact_note=(contact_note or '').strip() or None,
         )
 
         result = EmailService._send_email_result(subject, user_email, None, body_html)

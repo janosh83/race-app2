@@ -580,6 +580,43 @@ def test_race_translation_crud(test_client, add_test_data, admin_auth_headers):
     assert all(item["language"] != "de" for item in list_resp.json)
 
 
+def test_race_contact_fields(test_client, add_test_data, admin_auth_headers):
+    """Contact email and note are saved on the race; the note can be translated."""
+    update_resp = test_client.put(
+        "/api/race/1/",
+        json={"contact_email": "crew@example.com", "contact_note": "Ask in the team chat."},
+        headers=admin_auth_headers,
+    )
+    assert update_resp.status_code == 200
+    race = test_client.get("/api/race/1/", headers=admin_auth_headers).json
+    assert race["contact_email"] == "crew@example.com"
+    assert race["contact_note"] == "Ask in the team chat."
+
+    invalid = test_client.put("/api/race/1/", json={"contact_email": "not-an-email"}, headers=admin_auth_headers)
+    assert invalid.status_code == 400
+
+    translation = test_client.post(
+        "/api/race/1/translations/",
+        json={"language": "de", "name": "Fahrt", "contact_note": "Fragen Sie im Team-Chat."},
+        headers=admin_auth_headers,
+    )
+    assert translation.status_code == 201
+    assert translation.json["contact_note"] == "Fragen Sie im Team-Chat."
+
+    # An empty translated note means "use the race's own note".
+    cleared = test_client.put(
+        "/api/race/1/translations/de/", json={"contact_note": ""}, headers=admin_auth_headers,
+    )
+    assert cleared.json["contact_note"] is None
+
+    removed = test_client.put(
+        "/api/race/1/", json={"contact_email": None, "contact_note": ""}, headers=admin_auth_headers,
+    )
+    assert removed.status_code == 200
+    race = test_client.get("/api/race/1/", headers=admin_auth_headers).json
+    assert race["contact_email"] is None and race["contact_note"] is None
+
+
 def test_race_translation_place_names(test_client, add_test_data, admin_auth_headers):
     """A race translation can name the finish and bivaks; the translated race
     uses them, and an emptied name falls back to the race's own."""
@@ -946,6 +983,8 @@ def test_stripe_registration_webhook_marks_payment_confirmed(test_client, add_te
         race.registration_slug = "webhook-race"
         race.registration_enabled = True
         race.race_greeting = "Ahoj {user_name},"
+        race.contact_email = "crew@example.com"
+        race.contact_note = "Ptej se ve skupině."
         race.supported_languages = ["cs", "en", "de"]
         race.translations.append(
             RaceTranslation(
@@ -953,6 +992,7 @@ def test_stripe_registration_webhook_marks_payment_confirmed(test_client, add_te
                 name="Frühjahrsfahrt DE",
                 description="Beschreibung DE",
                 race_greeting="Hallo {user_name},",
+                contact_note="Fragen Sie in der Gruppe.",
             )
         )
 
@@ -1037,6 +1077,8 @@ def test_stripe_registration_webhook_marks_payment_confirmed(test_client, add_te
     assert first_call["race_name"] == "Frühjahrsfahrt DE"
     assert first_call["race_category"] == "Webhook DE"
     assert first_call["race_greeting"] == "Hallo {user_name},"
+    assert first_call["contact_email"] == "crew@example.com"
+    assert first_call["contact_note"] == "Fragen Sie in der Gruppe."
 
 
 def test_stripe_registration_webhook_uses_race_default_language_when_user_preference_missing(
