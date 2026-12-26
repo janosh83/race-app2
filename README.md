@@ -16,7 +16,8 @@ This repository contains:
 - Git
 
 Optional for local email testing:
-- `aiosmtpd` (already in `requirements-dev.txt`)
+- [Mailpit](https://mailpit.axllent.org/) (local SMTP server with a web inbox; see 4.1). Windows: `winget install axllent.mailpit`, macOS: `brew install mailpit`
+- or `aiosmtpd` (already in `requirements-dev.txt`), which prints mail to the terminal
 
 ## 3) Development Setup
 
@@ -39,7 +40,7 @@ DATABASE_URL=sqlite:///app.db
 # Comma-separated list of allowed frontend origins
 CORS_ORIGINS=http://localhost:5173
 
-# DevelopmentConfig sends mail to the local SMTP sink (localhost:1025, no TLS).
+# DevelopmentConfig sends mail to Mailpit or another local SMTP sink (localhost:1025, no TLS; see 4.1).
 # Set MAIL_SERVER/MAIL_PORT/MAIL_USE_TLS only to send through another server.
 MAIL_USERNAME=
 MAIL_PASSWORD=
@@ -210,15 +211,21 @@ curl -i -X OPTIONS 'http://127.0.0.1:5000/api/race/' \
 
 ## 4) Email Setup
 
-### 4.1 Local development (SMTP sink)
+### 4.1 Local development (Mailpit)
 
-Start local SMTP sink in a separate terminal:
+`DevelopmentConfig` sends mail to `localhost:1025` without TLS. Run Mailpit in a separate terminal to catch it:
+
+```bash
+mailpit
+```
+
+Mailpit accepts SMTP on port 1025 and shows every email at http://localhost:8025: the rendered HTML, its source, the headers and the plain-text part, plus an HTML compatibility check (CSS that email clients such as Gmail or Outlook don't support), a link checker and a spam score. Nothing is delivered to the real recipients. Mailpit keeps its messages only until it stops unless you pass `--database mailpit.db`.
+
+Without Mailpit, `aiosmtpd` (in `requirements-dev.txt`) also listens on port 1025 and prints raw messages to the terminal:
 
 ```bash
 python -m aiosmtpd -n -l localhost:1025
 ```
-
-With the `.env` values above, password reset and registration emails are captured locally and printed to terminal.
 
 Test endpoint:
 
@@ -316,8 +323,10 @@ stripe login
 3) Start local backend (`http://localhost:5000`) and listen/forward events:
 
 ```bash
-stripe listen --forward-to localhost:5000/api/race/registration/stripe/webhook/
+stripe listen --events checkout.session.completed --forward-to localhost:5000/api/race/registration/stripe/webhook/
 ```
+
+Recent Stripe CLI versions require an event filter (`--events`, `--all-snapshot` or `--all-thin`). The backend only handles `checkout.session.completed` and answers `200 Event ignored` to anything else, so forwarding just that event keeps the output readable.
 
 CLI prints a webhook signing secret like `whsec_...`.
 Copy it into backend `.env` (with `STRIPE_MODE=test`):

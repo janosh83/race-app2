@@ -37,8 +37,11 @@ npm run build        # production build → dist/
 ### Local email testing
 
 ```bash
-python -m aiosmtpd -n -l localhost:1025   # SMTP sink in a separate terminal
+mailpit                                    # SMTP on localhost:1025, web inbox at http://localhost:8025
+python -m aiosmtpd -n -l localhost:1025   # fallback: prints raw mail to the terminal
 ```
+
+DevelopmentConfig sends to `localhost:1025` without TLS. Mailpit (installed separately, not a Python dependency) renders HTML emails and checks them for email-client compatibility, so use it to inspect templates in `app/templates/emails/`.
 
 ## Architecture
 

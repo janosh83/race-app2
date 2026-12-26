@@ -128,7 +128,8 @@ class DevelopmentConfig(Config):
     DEBUG = True
     SECRET_KEY = Config.SECRET_KEY or DEV_SECRET_KEY
     JWT_SECRET_KEY = Config.JWT_SECRET_KEY or DEV_JWT_SECRET_KEY
-    # Local SMTP sink: python -m aiosmtpd -n -l localhost:1025
+    # Local SMTP sink: mailpit (web inbox at http://localhost:8025)
+    # or python -m aiosmtpd -n -l localhost:1025
     MAIL_SERVER = env_str("MAIL_SERVER") or "localhost"
     MAIL_PORT = env_int("MAIL_PORT", 1025)
     MAIL_USE_TLS = env_bool("MAIL_USE_TLS", False)
