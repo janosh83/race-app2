@@ -3,11 +3,39 @@ Email service for sending transactional emails.
 """
 import secrets
 import smtplib
+from datetime import datetime
 
 from flask_mail import Message
 from flask import current_app, render_template
 from app import mail
 from app.constants import SUPPORTED_LANGUAGES, DEFAULT_LANGUAGE
+
+_MONTHS_EN = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
+
+
+def format_amount(amount_cents, currency, lang):
+    """Format a minor-unit amount for an email, e.g. 1,250.00 CZK or 1 250,00 CZK."""
+    if amount_cents is None:
+        return None
+    value = f"{amount_cents / 100:,.2f}"
+    if lang == 'cs':
+        value = value.replace(',', ' ').replace('.', ',')
+    elif lang == 'de':
+        value = value.replace(',', '\x00').replace('.', ',').replace('\x00', '.')
+    currency = (currency or '').upper()
+    return f"{value} {currency}" if currency else value
+
+
+def format_datetime_utc(value, lang):
+    """Format a stored (naive UTC) datetime for an email; other values pass through."""
+    if not isinstance(value, datetime):
+        return value or None
+    time = f"{value:%H:%M} UTC"
+    if lang == 'cs':
+        return f"{value.day}. {value.month}. {value.year} {time}"
+    if lang == 'de':
+        return f"{value:%d.%m.%Y}, {time}"
+    return f"{value.day} {_MONTHS_EN[value.month - 1]} {value.year}, {time}"
 
 
 class EmailService:
@@ -153,18 +181,26 @@ class EmailService:
         resolved_race_greeting = (race_greeting or default_greetings.get(lang, default_greetings['en'])).strip()
         resolved_race_greeting = resolved_race_greeting.replace('{user_name}', user_name)
 
+        # Only the Stripe webhook passes payment details; emails sent by admins
+        # (imported or free registrations) must not claim a payment.
+        payment = None
+        if payment_amount_cents or payment_reference:
+            payment = {
+                'amount': format_amount(payment_amount_cents, payment_currency, lang) if payment_amount_cents else None,
+                'confirmed_at': format_datetime_utc(payment_confirmed_at, lang),
+                'reference': payment_reference,
+                'receipt_url': payment_receipt_url,
+            }
+
         body_html = render_template(
             f'emails/{lang}/registration_confirmation.html',
+            lang=lang,
             user_name=user_name,
             race_name=race_name,
             team_name=team_name,
             race_category=race_category,
             reset_link=reset_link,
-            payment_amount_cents=payment_amount_cents,
-            payment_currency=(payment_currency or '').upper() if payment_currency else None,
-            payment_reference=payment_reference,
-            payment_confirmed_at=payment_confirmed_at,
-            payment_receipt_url=payment_receipt_url,
+            payment=payment,
             race_greeting=resolved_race_greeting,
         )
 
@@ -190,20 +226,17 @@ class EmailService:
     ):
         """Send an admin notification when registration payment is confirmed."""
         lang = EmailService._get_template_language(language)
-        mode_display = registration_mode or "unknown"
-        amount_display = (
-            f"{(payment_amount_cents or 0) / 100:.2f} {(payment_currency or '').upper()}".strip()
-            if payment_amount_cents is not None
-            else "N/A"
-        )
+        mode_display = registration_mode
+        amount_display = format_amount(payment_amount_cents, payment_currency, lang)
 
         subjects = {
             'en': f'Registration completed: {team_name} / {race_name}',
-            'cs': f'Registrace dokoncena: {team_name} / {race_name}',
+            'cs': f'Registrace dokončena: {team_name} / {race_name}',
             'de': f'Registrierung abgeschlossen: {team_name} / {race_name}',
         }
         subject = subjects.get(lang, subjects['en'])
         template_context = {
+            "lang": lang,
             "race_name": race_name,
             "team_name": team_name,
             "mode_display": mode_display,
@@ -213,7 +246,7 @@ class EmailService:
             "payment_type": payment_type,
             "amount_display": amount_display,
             "payment_reference": payment_reference,
-            "payment_confirmed_at": payment_confirmed_at,
+            "payment_confirmed_at": format_datetime_utc(payment_confirmed_at, lang),
         }
         body_html = render_template(f"emails/{lang}/admin_registration_completed.html", **template_context)
 
