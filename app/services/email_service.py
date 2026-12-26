@@ -124,7 +124,7 @@ class EmailService:
         }
         subject = subjects.get(lang, subjects['en'])
 
-        body_html = render_template(f'emails/{lang}/password_reset.html', reset_link=reset_link)
+        body_html = render_template(f'emails/{lang}/password_reset.html', lang=lang, reset_link=reset_link)
 
         result = EmailService._send_email_result(subject, user_email, None, body_html)
         return result if return_result else result.get('success', False)

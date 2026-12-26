@@ -1,5 +1,5 @@
 {% extends "emails/_layout.html" %}
-{% from "emails/_macros.html" import badge, heading, details, button, small, fallback_link %}
+{% from "emails/_macros.html" import badge, heading, details, button, link, small, fallback_link %}
 
 {% block title %}{{ race_name }}{% endblock %}
 {% block preheader %}Tvoje registrace do závodu {{ race_name }} je hotová. Nastav si heslo a přihlas se do závodní aplikace.{% endblock %}
@@ -17,7 +17,7 @@
 {% if payment %}
 {{ heading('Platba') }}
 {{ details([('Částka', payment.amount), ('Zaplaceno', payment.confirmed_at)]) }}
-{% if payment.receipt_url %}<p style="margin: 0 0 8px;"><a href="{{ payment.receipt_url }}" target="_blank" style="color: #1d4ed8; font-weight: bold;">Zobrazit doklad o platbě</a></p>{% endif %}
+{% if payment.receipt_url %}<p style="margin: 0 0 8px;">{{ link(payment.receipt_url, 'Zobrazit doklad o platbě', bold=True) }}</p>{% endif %}
 {% if payment.reference %}{{ small('Reference platby: ' ~ payment.reference) }}{% endif %}
 {% endif %}
 
@@ -30,7 +30,7 @@
 <p style="margin: 20px 0 16px;">Po nastavení hesla se budeš moci do závodní aplikace přihlásit. Hlavně ale najdeš v aplikaci seznam checkpointů, mapu,
 seznam úkolů, místo cíle a další důležité informace.</p>
 
-<p style="margin: 0 0 16px;">Pokud budeš mít k aplikaci nějaké dotazy, napiš nám na e-mail <a href="mailto:crew@picnicadventures.com" style="color: #1d4ed8;">crew@picnicadventures.com</a>
+<p style="margin: 0 0 16px;">Pokud budeš mít k aplikaci nějaké dotazy, napiš nám na e-mail {{ link('mailto:crew@picnicadventures.com', 'crew@picnicadventures.com') }}
 nebo se ptej v rámci WhatsApp skupiny.</p>
 
 <p style="margin: 24px 0 16px; font-size: 18px;">&#127937; Ať se daří!</p>

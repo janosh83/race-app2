@@ -1,5 +1,5 @@
 {% extends "emails/_layout.html" %}
-{% from "emails/_macros.html" import badge, heading, details, button, small, fallback_link %}
+{% from "emails/_macros.html" import badge, heading, details, button, link, small, fallback_link %}
 
 {% block title %}{{ race_name }}{% endblock %}
 {% block preheader %}You're registered for {{ race_name }}. Set your password to get into the race app.{% endblock %}
@@ -17,7 +17,7 @@
 {% if payment %}
 {{ heading('Payment') }}
 {{ details([('Amount', payment.amount), ('Paid', payment.confirmed_at)]) }}
-{% if payment.receipt_url %}<p style="margin: 0 0 8px;"><a href="{{ payment.receipt_url }}" target="_blank" style="color: #1d4ed8; font-weight: bold;">View your receipt</a></p>{% endif %}
+{% if payment.receipt_url %}<p style="margin: 0 0 8px;">{{ link(payment.receipt_url, 'View your receipt', bold=True) }}</p>{% endif %}
 {% if payment.reference %}{{ small('Payment reference: ' ~ payment.reference) }}{% endif %}
 {% endif %}
 
@@ -30,7 +30,7 @@
 <p style="margin: 20px 0 16px;">After setting your password, you will be able to sign in to the race app. Most importantly, in the app you will find the list of checkpoints, the map,
 the list of tasks, the finish location, and other important information.</p>
 
-<p style="margin: 0 0 16px;">If you have any questions about the app, write to us at <a href="mailto:crew@picnicadventures.com" style="color: #1d4ed8;">crew@picnicadventures.com</a>
+<p style="margin: 0 0 16px;">If you have any questions about the app, write to us at {{ link('mailto:crew@picnicadventures.com', 'crew@picnicadventures.com') }}
 or ask in the WhatsApp group.</p>
 
 <p style="margin: 24px 0 16px; font-size: 18px;">&#127937; Good luck!</p>

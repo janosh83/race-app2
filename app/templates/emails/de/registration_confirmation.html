@@ -1,5 +1,5 @@
 {% extends "emails/_layout.html" %}
-{% from "emails/_macros.html" import badge, heading, details, button, small, fallback_link %}
+{% from "emails/_macros.html" import badge, heading, details, button, link, small, fallback_link %}
 
 {% block title %}{{ race_name }}{% endblock %}
 {% block preheader %}Sie sind für {{ race_name }} angemeldet. Legen Sie Ihr Passwort fest, um die Renn-App zu nutzen.{% endblock %}
@@ -17,7 +17,7 @@
 {% if payment %}
 {{ heading('Zahlung') }}
 {{ details([('Betrag', payment.amount), ('Bezahlt am', payment.confirmed_at)]) }}
-{% if payment.receipt_url %}<p style="margin: 0 0 8px;"><a href="{{ payment.receipt_url }}" target="_blank" style="color: #1d4ed8; font-weight: bold;">Zahlungsbeleg anzeigen</a></p>{% endif %}
+{% if payment.receipt_url %}<p style="margin: 0 0 8px;">{{ link(payment.receipt_url, 'Zahlungsbeleg anzeigen', bold=True) }}</p>{% endif %}
 {% if payment.reference %}{{ small('Zahlungsreferenz: ' ~ payment.reference) }}{% endif %}
 {% endif %}
 
@@ -30,7 +30,7 @@
 <p style="margin: 20px 0 16px;">Nach dem Festlegen des Passworts können Sie sich in der Renn-App anmelden. Vor allem finden Sie dort die Liste der Checkpoints, die Karte,
 die Aufgabenliste, den Zielort und weitere wichtige Informationen.</p>
 
-<p style="margin: 0 0 16px;">Wenn Sie Fragen zur App haben, schreiben Sie uns an <a href="mailto:crew@picnicadventures.com" style="color: #1d4ed8;">crew@picnicadventures.com</a>
+<p style="margin: 0 0 16px;">Wenn Sie Fragen zur App haben, schreiben Sie uns an {{ link('mailto:crew@picnicadventures.com', 'crew@picnicadventures.com') }}
 oder fragen Sie in der WhatsApp-Gruppe.</p>
 
 <p style="margin: 24px 0 16px; font-size: 18px;">&#127937; Viel Glück!</p>

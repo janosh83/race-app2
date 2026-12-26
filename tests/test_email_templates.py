@@ -91,6 +91,15 @@ def test_admin_notification(sent, lang):
     assert '09:05 UTC' in html
 
 
+@pytest.mark.parametrize('lang', SUPPORTED_LANGUAGES)
+def test_password_reset(sent, lang):
+    assert EmailService.send_password_reset_email('user@example.com', 'tok456', language=lang)
+    html = sent[0]['html']
+    assert html.count('/reset-password?token=tok456') == 3  # button, fallback text, fallback href
+    assert '#0f766e' in html  # app accent colour
+    assert '{{' not in html and 'font-family: ;' not in html
+
+
 def test_format_amount():
     assert format_amount(125050, 'czk', 'en') == '1,250.50 CZK'
     assert format_amount(125050, 'czk', 'cs') == '1 250,50 CZK'
