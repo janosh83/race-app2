@@ -18,6 +18,8 @@ def sent(test_app, monkeypatch):
         return {'success': True, 'error': None, 'provider': 'smtp', 'provider_message_id': None}
 
     monkeypatch.setattr(EmailService, '_send_email_result', staticmethod(fake_send))
+    # Independent of branding set in the developer's .env.
+    test_app.config.update(APP_NAME='Race App', SUPPORT_EMAIL='', EMAIL_LOGO_URL='http://localhost:5173/logo192.png')
     with test_app.app_context():
         yield messages
 
@@ -127,6 +129,28 @@ def test_plain_text_versions_are_readable(sent, lang):
     assert reset.count('/reset-password?token=tok456') == 1
     assert 'runner@example.com' in confirmation
     assert ': Night Owls\n' in confirmation  # table rows become "label: value"
+
+
+def test_deployment_branding(sent, test_app):
+    test_app.config.update(
+        APP_NAME='Trail Club',
+        SUPPORT_EMAIL='help@trail.example',
+        EMAIL_LOGO_URL='https://trail.example/logo.png',
+    )
+    EmailService.send_password_reset_email('user@example.com', 'tok', language='en')
+    _send_confirmation('en')  # race without its own contact
+    _send_confirmation('en', contact_email='crew@example.com')
+    reset, fallback_contact, own_contact = (m['html'] for m in sent)
+    assert 'Trail Club Team' in reset and 'Race App' not in reset
+    assert 'src="https://trail.example/logo.png"' in reset
+    assert 'mailto:help@trail.example' in fallback_contact
+    assert 'mailto:crew@example.com' in own_contact and 'help@trail.example' not in own_contact
+
+
+def test_logo_left_out_when_not_configured(sent, test_app):
+    test_app.config['EMAIL_LOGO_URL'] = ''
+    EmailService.send_password_reset_email('user@example.com', 'tok', language='en')
+    assert '<img' not in sent[0]['html']
 
 
 def test_html_to_text():

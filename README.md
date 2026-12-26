@@ -50,6 +50,10 @@ MAIL_DEFAULT_SENDER=noreply@localhost.dev
 ADMIN_EMAIL=admin@example.com
 REGISTRATION_ADMIN_EMAILS=admin1@example.com,admin2@example.com
 
+# Optional branding in emails (see 4.8)
+# APP_NAME=Race App
+# SUPPORT_EMAIL=help@example.com
+
 # Brevo delivery webhook auth
 BREVO_WEBHOOK_SECRET=replace-with-random-secret
 
@@ -114,6 +118,8 @@ Create `my-frontend/.env`:
 VITE_API_URL=http://localhost:5000
 VITE_MAPY_API_KEY=your-mapy-api-key
 VITE_DEBUG_MODE=true
+# Optional: app name in the top bar and browser tab (see 4.8)
+# VITE_APP_NAME=Race App
 ```
 
 Start frontend:
@@ -361,7 +367,7 @@ Configuration:
 - `ADMIN_EMAIL` is used as fallback when `REGISTRATION_ADMIN_EMAILS` is empty.
 
 Delivery details:
-- Admin notification email is HTML-only (no plain text part).
+- Every email has an HTML part and a plain-text part generated from it (`app/services/email_text.py`).
 - Email language is resolved from race default language (`race.default_language`) with fallback to app default language.
 - Localized templates are used from:
   - `app/templates/emails/en/admin_registration_completed.html`
@@ -425,6 +431,27 @@ Oversized upload requests are rejected with `413` and invalid image payloads are
 Configuration:
 - `MAX_CONTENT_LENGTH` in `app/config.py` (bytes), `5242880` (5 MB).
 
+### 4.8 Branding and contact details
+
+Nothing about one organiser is written into the code: each deployment sets its name, and each race its contact details.
+
+Per deployment (environment variables; they are read at startup, and the frontend's at build time):
+
+| Variable | Where | Default | Used for |
+|---|---|---|---|
+| `APP_NAME` | backend | `Race App` | email header, password reset email |
+| `SUPPORT_EMAIL` | backend | none | contact address in registration emails of races without their own |
+| `EMAIL_LOGO_URL` | backend | `<frontend URL>/logo192.png` | logo in the email header; must be a public URL |
+| `VITE_APP_NAME` | frontend | `Race App` | top bar, login screen, browser tab title, web app manifest |
+
+To use your own logo, replace `favicon.ico`, `logo192.png` and `logo512.png` in `my-frontend/public/`. Emails load the logo from the deployed frontend, so locally it only shows while the frontend dev server runs, and many email clients show images only after the reader allows them.
+
+Per race (admin race form, Basics):
+- **Contact email:** shown in the registration confirmation as the address for questions; empty uses `SUPPORT_EMAIL`.
+- **Contact note:** an optional extra line under it, such as "You can also ask in the WhatsApp group."; translatable like the race greeting.
+
+When neither is set, the registration email has no contact line.
+
 ## 5) Deployment on Render
 
 Use **two services**: backend web service + frontend static site.
@@ -461,6 +488,10 @@ MAIL_DEFAULT_SENDER=noreply@yourdomain.com
 ADMIN_EMAIL=admin@yourdomain.com
 REGISTRATION_ADMIN_EMAILS=admin1@yourdomain.com,admin2@yourdomain.com
 BREVO_WEBHOOK_SECRET=replace-with-random-secret
+
+# Branding in emails (4.8); keep APP_NAME equal to the frontend's VITE_APP_NAME
+APP_NAME=Your Race App
+SUPPORT_EMAIL=help@yourdomain.com
 
 # test while trying the app out; switch to live when real payments start (4.3)
 STRIPE_MODE=test
@@ -501,6 +532,7 @@ dist
 VITE_API_URL=https://your-backend.onrender.com
 VITE_MAPY_API_KEY=your-mapy-api-key
 VITE_DEBUG_MODE=false
+VITE_APP_NAME=Your Race App
 ```
 
 SPA routing fallback is already configured via `static.json`.

@@ -77,6 +77,11 @@ class Config:
     CORS_ORIGINS = env_list("CORS_ORIGINS") or ["http://localhost:5173"]
     FRONTEND_URL = CORS_ORIGINS[0]
     MAIL_DEFAULT_SENDER = env_str("MAIL_DEFAULT_SENDER") or "noreply@raceapp.com"
+    # Branding in emails. SUPPORT_EMAIL is the contact address for races
+    # without their own; EMAIL_LOGO_URL must be a public image URL.
+    APP_NAME = env_str("APP_NAME") or "Race App"
+    SUPPORT_EMAIL = env_str("SUPPORT_EMAIL")
+    EMAIL_LOGO_URL = env_str("EMAIL_LOGO_URL") or f"{FRONTEND_URL}/logo192.png"
     ADMIN_EMAIL = env_str("ADMIN_EMAIL")
     REGISTRATION_ADMIN_EMAILS = env_list("REGISTRATION_ADMIN_EMAILS")
     IMAGE_UPLOAD_FOLDER = env_str("IMAGE_UPLOAD_FOLDER") or os.path.join(BASE_DIR, "static", "images")

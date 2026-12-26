@@ -58,6 +58,17 @@ class EmailService:
         return DEFAULT_LANGUAGE
 
     @staticmethod
+    def _render(template, lang, **context):
+        """Render emails/<lang>/<template> with the deployment's branding."""
+        return render_template(
+            f'emails/{lang}/{template}',
+            lang=lang,
+            app_name=current_app.config.get('APP_NAME') or 'Race App',
+            logo_url=current_app.config.get('EMAIL_LOGO_URL'),
+            **context,
+        )
+
+    @staticmethod
     def _send_email_result(subject, recipient, body_text, body_html=None):
         """
         Send an email using Flask-Mail and return a detailed result object.
@@ -129,7 +140,7 @@ class EmailService:
         }
         subject = subjects.get(lang, subjects['en'])
 
-        body_html = render_template(f'emails/{lang}/password_reset.html', lang=lang, reset_link=reset_link)
+        body_html = EmailService._render('password_reset.html', lang, reset_link=reset_link)
 
         result = EmailService._send_email_result(subject, user_email, None, body_html)
         return result if return_result else result.get('success', False)
@@ -199,9 +210,9 @@ class EmailService:
                 'receipt_url': payment_receipt_url,
             }
 
-        body_html = render_template(
-            f'emails/{lang}/registration_confirmation.html',
-            lang=lang,
+        body_html = EmailService._render(
+            'registration_confirmation.html',
+            lang,
             user_email=user_email,
             user_name=user_name,
             race_name=race_name,
@@ -210,7 +221,8 @@ class EmailService:
             reset_link=reset_link,
             payment=payment,
             race_greeting=resolved_race_greeting,
-            contact_email=contact_email,
+            # A race without its own contact uses the deployment's.
+            contact_email=contact_email or current_app.config.get('SUPPORT_EMAIL') or None,
             contact_note=(contact_note or '').strip() or None,
         )
 
@@ -250,7 +262,6 @@ class EmailService:
         }
         subject = subjects.get(lang, subjects['en'])
         template_context = {
-            "lang": lang,
             "race_name": race_name,
             "team_name": team_name,
             "team_members": team_members or [],
@@ -263,7 +274,7 @@ class EmailService:
             "payment_reference": payment_reference,
             "payment_confirmed_at": format_datetime_utc(payment_confirmed_at, lang),
         }
-        body_html = render_template(f"emails/{lang}/admin_registration_completed.html", **template_context)
+        body_html = EmailService._render("admin_registration_completed.html", lang, **template_context)
 
         result = EmailService._send_email_result(subject, admin_email, None, body_html)
         return result if return_result else result.get('success', False)

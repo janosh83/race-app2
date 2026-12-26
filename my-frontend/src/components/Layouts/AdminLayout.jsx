@@ -4,6 +4,7 @@ import { Outlet, useNavigate } from 'react-router-dom';
 
 import { adminApi } from '../../services/adminApi';
 import { logoutAndRedirect } from '../../utils/api';
+import { APP_NAME } from '../../utils/brand';
 import { logger } from '../../utils/logger';
 import LanguageSwitcher from '../LanguageSwitcher';
 import StripeTestModeBanner from '../StripeTestModeBanner';
@@ -62,7 +63,7 @@ function AdminLayout() {
         <div className="container-fluid">
           <span className="navbar-brand brand-navbar-brand">
             <img src="/logo192.png" alt="" width="28" height="28" className="brand-navbar-logo" />
-            {t('nav.brand')}
+            {APP_NAME}
             <span className="brand-navbar-admin-label">{t('nav.admin')}</span>
           </span>
           <button
