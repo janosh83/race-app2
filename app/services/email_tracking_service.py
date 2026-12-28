@@ -5,6 +5,9 @@ from app.models import RegistrationEmailLog
 from app.utils import to_naive_utc, utc_now
 
 
+# Custom header set on every email; Brevo repeats it in webhook events.
+TRACKING_HEADER = 'X-Mailin-custom'
+
 STATUS_PRECEDENCE = {
     'pending': 0,
     'sent': 1,
@@ -111,22 +114,13 @@ def apply_brevo_event(event):
         or (event or {}).get('smtp-id')
         or (event or {}).get('smtp_id')
     )
-    recipient = ((event or {}).get('email') or (event or {}).get('recipient') or '').strip().lower()
-
-    query = RegistrationEmailLog.query
-    if message_id:
-        logs = query.filter(RegistrationEmailLog.provider_message_id == message_id).all()
-    elif recipient:
-        logs = (
-            query
-            .filter(RegistrationEmailLog.email_address == recipient)
-            .order_by(RegistrationEmailLog.created_at.desc(), RegistrationEmailLog.id.desc())
-            .limit(1)
-            .all()
-        )
-    else:
+    # Never match by recipient: other deployments on the same Brevo account and
+    # untracked emails (password resets) go to the same addresses.
+    ids = [value for value in ((event or {}).get(TRACKING_HEADER), message_id) if value]
+    if not ids:
         return {'updated': 0, 'skipped': 1, 'reason': 'missing_identity'}
 
+    logs = RegistrationEmailLog.query.filter(RegistrationEmailLog.provider_message_id.in_(ids)).all()
     if not logs:
         return {'updated': 0, 'skipped': 1, 'reason': 'log_not_found'}
 
@@ -139,8 +133,6 @@ def apply_brevo_event(event):
 
         log.status = mapped_status
         log.provider = 'brevo'
-        if message_id:
-            log.provider_message_id = message_id
         log.provider_event_payload = event
         log.last_attempted_at = occurred_at
         if mapped_status == 'delivered':

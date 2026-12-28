@@ -340,6 +340,7 @@ The environment holds only secrets and values that differ between deployments. T
 | `REGISTRATION_ADMIN_EMAILS` | empty | Recipients of "registration completed" emails, separated by `,` or `;` |
 | `ADMIN_EMAIL` | empty | Used when `REGISTRATION_ADMIN_EMAILS` is empty |
 | `BREVO_WEBHOOK_SECRET` | empty | Brevo webhook returns 503 while empty |
+| `INSTANCE_ID` | first `CORS_ORIGINS` entry | Marks this deployment's Stripe payments; must differ between deployments sharing a Stripe account, see [7.2](#72-setup) |
 | `APP_NAME`, `SUPPORT_EMAIL`, `EMAIL_LOGO_URL` | see [5.4](#54-branding-and-contact-details) | Branding in emails |
 | `STRIPE_MODE` | `test` | `test` or `live`; picks the key set below |
 | `STRIPE_TEST_RESTRICTED_KEY`, `STRIPE_LIVE_RESTRICTED_KEY` | empty | The selected mode's key is required in production |
@@ -375,7 +376,7 @@ curl -i -X OPTIONS http://127.0.0.1:5000/api/race/ \
 
 ### 7.1 How it works
 
-1. The public registration page creates the team and registration, then calls `POST /api/race/registration/<slug>/checkout/`. The backend creates a Stripe Checkout Session with `race_id`, `team_id` and `payment_type` (`team`, `driver` or `codriver`) in its **metadata**, and the browser is redirected to Stripe.
+1. The public registration page creates the team and registration, then calls `POST /api/race/registration/<slug>/checkout/`. The backend creates a Stripe Checkout Session with `race_id`, `team_id` and `payment_type` (`team`, `driver` or `codriver`), plus this deployment's `INSTANCE_ID`, in its **metadata**, and the browser is redirected to Stripe.
 2. After paying, Stripe sends the user back to `/register/<slug>?checkout=success&team_id=...` (or `checkout=cancel`) on the origin the page was opened from. The page then polls `GET /api/race/registration/<slug>/payment-status/?team_id=<id>`.
 3. Stripe calls the webhook `POST /api/race/registration/stripe/webhook/` with `checkout.session.completed`. **Only this webhook confirms a payment.** The backend verifies the signature, marks the `RegistrationPaymentAttempt` and the registration as paid, stamps the team's time windows (in `registration_shift` mode), and sends the confirmation emails and the admin notification.
 4. Duplicate deliveries of the same event are ignored. Other event types get `200 Event ignored`.
@@ -407,6 +408,8 @@ Webhooks need no API key permission; they are verified with the webhook signing 
 - Event: `checkout.session.completed`
 - Copy the endpoint's signing secret (`whsec_...`) into `STRIPE_TEST_WEBHOOK_SECRET` / `STRIPE_LIVE_WEBHOOK_SECRET`.
 
+**Several deployments on one Stripe account.** Stripe sends each event to every endpoint of the account, so each deployment also receives the others' payments. Each one handles only the Checkout sessions it created (known by session id, or marked with its `INSTANCE_ID` in the session metadata) and answers `200 Event ignored` to the rest. `INSTANCE_ID` needs setting only when two deployments have the same first `CORS_ORIGINS` entry. Each deployment still needs its own webhook endpoint and signing secret.
+
 ### 7.3 Local testing and debugging
 
 Forward webhooks to your local backend with the Stripe CLI:
@@ -429,10 +432,10 @@ Then make a real test payment: open a race's registration page (`http://localhos
 | --- | --- | --- |
 | `200 Payment confirmed.` | Registration marked as paid | |
 | `200 Payment already confirmed.` | Duplicate delivery | Nothing; this is expected on retries |
-| `200 Event ignored` | Not `checkout.session.completed`, or metadata missing | Was the session created by this app? |
+| `200 Event ignored` | Not `checkout.session.completed`, metadata missing, or a session created by another deployment | Was the session created by this app? The log line `belongs to another instance` names the other one |
 | `400 Invalid webhook signature.` | Signature check failed | `STRIPE_<MODE>_WEBHOOK_SECRET` belongs to a different endpoint (CLI vs Dashboard); a proxy changed the request body |
 | `400` with `Stripe webhook mode mismatch` in the log | Event from the other Stripe mode | `STRIPE_<MODE>_WEBHOOK_SECRET` holds the other mode's secret |
-| `404 Registration not found.` | No registration for the metadata's race/team | Registration deleted, or the event came from another environment's checkout (e.g. a test event forwarded to the wrong database) |
+| `404 Registration not found.` | This deployment's payment, but the registration no longer exists | Registration or team deleted after checkout started |
 | `503 Webhook is not configured.` | The selected mode's webhook secret (or restricted key) is empty | Environment variables |
 
 More hints:
@@ -465,7 +468,7 @@ Brevo reports what happened to each email to `POST /api/race/registration/brevo/
    - Events: sent, delivered, opened/clicked, soft and hard bounce, blocked, spam, unsubscribed, invalid email, error.
 3. Send a test from Brevo.
 
-How events are matched to log rows: the backend sends through SMTP and does not store Brevo's message id, so events are matched by **recipient email** to that address's most recent log row. If the same address gets several emails close together, an event can update the newer row.
+How events are matched to log rows: every email is sent with a unique id in the `X-Mailin-custom` header, which is stored in `RegistrationEmailLog.provider_message_id` and which Brevo repeats in its events. Events with an unknown id (password resets, emails of another deployment on the same Brevo account) are counted as `skipped`.
 
 ### 8.3 Debugging email
 
@@ -477,16 +480,16 @@ How events are matched to log rows: the backend sends through SMTP and does not 
 | Webhook `401` | Header name or value differs from `X-Brevo-Webhook-Secret` / `BREVO_WEBHOOK_SECRET` |
 | Webhook `400` | Body is not JSON, or an event has no `event` field or no identity (`email` / `message-id`) |
 | Webhook `503` | `BREVO_WEBHOOK_SECRET` is empty |
-| Webhook `200` with `"skipped"` > 0 | Unknown event type, or no log row for that recipient. The response says how many events were `updated` and `skipped` |
+| Webhook `200` with `"skipped"` > 0 | Unknown event type, or no log row with the event's `X-Mailin-custom` id (password reset, another deployment's email). The response says how many events were `updated` and `skipped` |
 | Status `blocked` or `bounced` | Brevo → Transactional → Logs shows the reason; check sender domain authentication (SPF/DKIM) |
 
-Brevo cannot reach `localhost`. To test the webhook locally, send an event yourself for an address that has a registration email log row (for example after a local test payment), or expose your backend with a tunnel such as `ngrok http 5000` and point a test webhook in Brevo at it:
+Brevo cannot reach `localhost`. To test the webhook locally, send an event yourself with the `provider_message_id` of a registration email log row (for example after a local test payment), or expose your backend with a tunnel such as `ngrok http 5000` and point a test webhook in Brevo at it:
 
 ```bash
 curl -X POST http://localhost:5000/api/race/registration/brevo/webhook/ \
   -H "Content-Type: application/json" \
   -H "X-Brevo-Webhook-Secret: dev-brevo-secret" \
-  -d '{"event":"delivered","email":"racer@example.com","date":"2026-03-13T10:00:00Z"}'
+  -d '{"event":"delivered","email":"racer@example.com","X-Mailin-custom":"<provider_message_id of the log row>","date":"2026-03-13T10:00:00Z"}'
 ```
 
 ## 9) Logging and troubleshooting

@@ -3,6 +3,7 @@ Email service for sending transactional emails.
 """
 import secrets
 import smtplib
+import uuid
 from datetime import datetime
 
 from flask_mail import Message
@@ -10,6 +11,7 @@ from flask import current_app, render_template
 from app import mail
 from app.constants import SUPPORTED_LANGUAGES, DEFAULT_LANGUAGE
 from app.services.email_text import html_to_text
+from app.services.email_tracking_service import TRACKING_HEADER
 
 _MONTHS_EN = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 
@@ -86,20 +88,24 @@ class EmailService:
             # A text part next to the HTML one: spam filters score HTML-only
             # mail worse, and text-only readers need it.
             body_text = html_to_text(body_html)
+        # Brevo returns this header in its webhook events, which is how an event
+        # finds its log row: SMTP doesn't tell us Brevo's own message id.
+        tracking_id = uuid.uuid4().hex
         try:
             msg = Message(
                 subject=subject,
                 recipients=[recipient],
                 body=body_text,
                 html=body_html,
-                sender=current_app.config['MAIL_DEFAULT_SENDER']
+                sender=current_app.config['MAIL_DEFAULT_SENDER'],
+                extra_headers={TRACKING_HEADER: tracking_id},
             )
             mail.send(msg)
             return {
                 'success': True,
                 'error': None,
                 'provider': 'smtp',
-                'provider_message_id': None,
+                'provider_message_id': tracking_id,
             }
         except (smtplib.SMTPException, ConnectionError, OSError, KeyError, ValueError, RuntimeError) as err:
             current_app.logger.error("Failed to send email to %s: %s", recipient, err)

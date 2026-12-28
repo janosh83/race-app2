@@ -2,7 +2,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from app import create_app, db
 from app.utils import utc_now
-from app.models import Race, Checkpoint, CheckpointLog, User, RaceTranslation, Team, Registration, RegistrationEmailLog, RaceCategory, RaceCategoryTranslation
+from app.models import Race, Checkpoint, CheckpointLog, User, RaceTranslation, Team, Registration, RegistrationEmailLog, RegistrationPaymentAttempt, RaceCategory, RaceCategoryTranslation
 from app.constants import SUPPORTED_LANGUAGES, DEFAULT_LANGUAGE
 from datetime import timedelta
 
@@ -1027,6 +1027,7 @@ def test_stripe_registration_webhook_marks_payment_confirmed(test_client, add_te
                 "amount_total": 12345,
                 "currency": "czk",
                 "metadata": {
+                    "instance": test_app.config["INSTANCE_ID"],
                     "race_id": str(race_id),
                     "team_id": str(team_id),
                 },
@@ -1118,6 +1119,7 @@ def test_stripe_registration_webhook_uses_race_default_language_when_user_prefer
                 "amount_total": 1111,
                 "currency": "czk",
                 "metadata": {
+                    "instance": test_app.config["INSTANCE_ID"],
                     "race_id": str(race_id),
                     "team_id": str(team_id),
                 },
@@ -1177,6 +1179,7 @@ def test_stripe_registration_webhook_sends_admin_notification_when_configured(te
                 "amount_total": 5000,
                 "currency": "czk",
                 "metadata": {
+                    "instance": test_app.config["INSTANCE_ID"],
                     "race_id": str(race_id),
                     "team_id": str(team_id),
                 },
@@ -1437,6 +1440,7 @@ def test_stripe_registration_webhook_accepts_stripe_object_event(test_client, ad
             "object": {
                 "id": "cs_stripe_object_1",
                 "metadata": {
+                    "instance": test_app.config["INSTANCE_ID"],
                     "race_id": str(race_id),
                     "team_id": str(team_id),
                 },
@@ -1502,6 +1506,7 @@ def test_stripe_registration_webhook_duplicate_event_is_idempotent(test_client, 
             "object": {
                 "id": "cs_idempotent_1",
                 "metadata": {
+                    "instance": test_app.config["INSTANCE_ID"],
                     "race_id": str(race_id),
                     "team_id": str(team_id),
                 },
@@ -1568,6 +1573,7 @@ def test_stripe_registration_webhook_duplicate_with_different_session_is_idempot
             "object": {
                 "id": "cs_idempotent_diff_1",
                 "metadata": {
+                    "instance": test_app.config["INSTANCE_ID"],
                     "race_id": str(race_id),
                     "team_id": str(team_id),
                 },
@@ -1580,6 +1586,7 @@ def test_stripe_registration_webhook_duplicate_with_different_session_is_idempot
             "object": {
                 "id": "cs_idempotent_diff_2",
                 "metadata": {
+                    "instance": test_app.config["INSTANCE_ID"],
                     "race_id": str(race_id),
                     "team_id": str(team_id),
                 },
@@ -1643,6 +1650,7 @@ def test_stripe_registration_webhook_commit_integrity_error_is_idempotent(test_c
             "object": {
                 "id": "cs_commit_race_1",
                 "metadata": {
+                    "instance": test_app.config["INSTANCE_ID"],
                     "race_id": str(race_id),
                     "team_id": str(team_id),
                 },
@@ -1729,3 +1737,121 @@ def test_stripe_registration_webhook_rejects_event_of_other_mode(test_client, ad
         registration = Registration.query.filter_by(race_id=1, team_id=team_id).first()
         assert registration.payment_confirmed is False
         assert registration.stripe_session_id is None
+
+
+def _add_registration_with_checkout(test_app):
+    """A registration with a pending Checkout session created by this app."""
+    with test_app.app_context():
+        category = RaceCategory(name="Shared account")
+        team = Team(name="Shared account team")
+        db.session.add_all([category, team])
+        db.session.flush()
+        registration = Registration(race_id=1, team_id=team.id, race_category_id=category.id)
+        db.session.add(registration)
+        db.session.flush()
+        db.session.add(RegistrationPaymentAttempt(
+            registration_id=registration.id, stripe_session_id="cs_own", payment_type="team", status="pending",
+        ))
+        db.session.commit()
+        return team.id
+
+
+def _post_checkout_completed(test_client, monkeypatch, session_id, metadata):
+    monkeypatch.setattr(
+        "app.routes.race_api.registration.construct_stripe_event",
+        lambda **kwargs: {
+            "type": "checkout.session.completed",
+            "data": {"object": {"id": session_id, "metadata": metadata}},
+        },
+    )
+    return test_client.post(
+        "/api/race/registration/stripe/webhook/", data=b"{}", headers={"Stripe-Signature": "test-signature"},
+    )
+
+
+@pytest.mark.parametrize("marker", [{"instance": "https://other.example.com"}, {}])
+def test_stripe_webhook_ignores_payment_of_other_instance(test_client, add_test_data, test_app, monkeypatch, marker):
+    """Same race and team ids, but the session was created by another deployment."""
+    team_id = _add_registration_with_checkout(test_app)
+
+    response = _post_checkout_completed(
+        test_client, monkeypatch, "cs_foreign", {"race_id": "1", "team_id": str(team_id), **marker},
+    )
+
+    assert response.status_code == 200
+    assert response.json["message"] == "Event ignored"
+    with test_app.app_context():
+        assert Registration.query.filter_by(race_id=1, team_id=team_id).first().payment_confirmed is False
+        assert RegistrationPaymentAttempt.query.filter_by(stripe_session_id="cs_foreign").first() is None
+
+
+def test_stripe_webhook_confirms_own_session_without_instance_marker(test_client, add_test_data, test_app, monkeypatch):
+    """Sessions created before the marker existed are known by their id."""
+    team_id = _add_registration_with_checkout(test_app)
+
+    response = _post_checkout_completed(
+        test_client, monkeypatch, "cs_own", {"race_id": "1", "team_id": str(team_id), "payment_type": "team"},
+    )
+
+    assert response.json["message"] == "Payment confirmed."
+    with test_app.app_context():
+        assert Registration.query.filter_by(race_id=1, team_id=team_id).first().payment_confirmed is True
+
+
+def test_stripe_webhook_reports_own_payment_without_registration(test_client, add_test_data, test_app, monkeypatch):
+    response = _post_checkout_completed(
+        test_client, monkeypatch, "cs_deleted",
+        {"race_id": "1", "team_id": "99999", "instance": test_app.config["INSTANCE_ID"]},
+    )
+    assert response.status_code == 404
+
+
+def test_checkout_session_is_marked_with_instance(monkeypatch):
+    import stripe
+    from types import SimpleNamespace
+    from app.services.stripe_service import create_registration_checkout_session
+
+    created = {}
+
+    def fake_create(**kwargs):
+        created.update(kwargs)
+        return SimpleNamespace(id="cs_1", url="https://checkout.example.com")
+
+    monkeypatch.setattr(stripe.checkout.Session, "create", fake_create)
+    create_registration_checkout_session(
+        secret_key="rk_test_1", success_url="s", cancel_url="c", currency="czk", amount_cents=100,
+        race_name="Race", registration_slug="race", team_name="Team", mode="team", members_count=1,
+        race_id=1, team_id=2, instance_id="https://one.example.com",
+    )
+    assert created["metadata"]["instance"] == "https://one.example.com"
+
+
+def test_brevo_events_match_the_email_they_belong_to(test_client, add_test_data, test_app, monkeypatch):
+    """Matched by our header through several events; other emails to the address are skipped."""
+    from app.services.email_service import EmailService
+    from app.services.email_tracking_service import add_registration_email_log
+
+    sent = []
+    monkeypatch.setattr("app.services.email_service.mail.send", sent.append)
+    test_app.config["BREVO_WEBHOOK_SECRET"] = "brevo-secret"
+    team_id = _add_registration_with_checkout(test_app)
+    with test_app.app_context():
+        registration = Registration.query.filter_by(race_id=1, team_id=team_id).first()
+        result = EmailService._send_email_result("Subject", "racer@example.com", "Text")
+        add_registration_email_log(registration, None, "racer@example.com", "registration_confirmation", result)
+        db.session.commit()
+    tracking_id = sent[0].extra_headers["X-Mailin-custom"]
+
+    def post(event, **extra):
+        response = test_client.post(
+            "/api/race/registration/brevo/webhook/",
+            json={"event": event, "email": "racer@example.com", "message-id": "<1@smtp-relay>", **extra},
+            headers={"X-Brevo-Webhook-Secret": "brevo-secret"},
+        )
+        with test_app.app_context():
+            return response.json["updated"], RegistrationEmailLog.query.one().status
+
+    assert post("hard_bounce", **{"X-Mailin-custom": "email-of-other-instance"}) == (0, "sent")
+    assert post("hard_bounce") == (0, "sent")
+    assert post("delivered", **{"X-Mailin-custom": tracking_id}) == (1, "delivered")
+    assert post("opened", **{"X-Mailin-custom": tracking_id}) == (1, "opened")

@@ -465,6 +465,7 @@ def create_checkout_by_registration_slug(registration_slug):
             members_count=members_count,
             race_id=race.id,
             team_id=team_id,
+            instance_id=current_app.config['INSTANCE_ID'],
             payment_type=payment_type,
             customer_email=customer_email or None,
             customer_name=customer_name or None,
@@ -609,6 +610,19 @@ def stripe_registration_webhook():
         logger.warning('Stripe webhook missing session id')
         return jsonify({'message': 'Event ignored'}), 200
 
+    # Deployments sharing a Stripe account receive each other's events, and
+    # their race/team ids overlap. Only handle sessions created here: known by
+    # id, or marked as ours (so a payment whose registration was deleted still
+    # ends in the 404 below instead of being silently ignored).
+    payment_attempt = RegistrationPaymentAttempt.query.filter_by(stripe_session_id=session_id).first()
+    if not payment_attempt and metadata.get('instance') != current_app.config['INSTANCE_ID']:
+        logger.info(
+            'Stripe webhook ignored: session %s belongs to another instance (%s)',
+            session_id,
+            metadata.get('instance'),
+        )
+        return jsonify({'message': 'Event ignored'}), 200
+
     registration = Registration.query.filter_by(race_id=race_id, team_id=team_id).first()
     if not registration:
         logger.warning(
@@ -642,7 +656,6 @@ def stripe_registration_webhook():
         )
         return jsonify({'message': 'Payment already confirmed.'}), 200
 
-    payment_attempt = RegistrationPaymentAttempt.query.filter_by(stripe_session_id=session_id).first()
     if not payment_attempt:
         payment_attempt = RegistrationPaymentAttempt(
             registration_id=registration.id,

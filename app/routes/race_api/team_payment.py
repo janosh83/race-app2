@@ -260,6 +260,7 @@ def retry_registration_payment(race_id, team_id):
             members_count=max(len(team.members or []), 1),
             race_id=race.id,
             team_id=team.id,
+            instance_id=current_app.config['INSTANCE_ID'],
             payment_type=payment_type,
         )
     except ValueError as exc:
