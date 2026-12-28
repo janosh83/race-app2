@@ -76,6 +76,9 @@ class Config:
     # --- Per-deployment settings (environment, with defaults) ---
     CORS_ORIGINS = env_list("CORS_ORIGINS") or ["http://localhost:5173"]
     FRONTEND_URL = CORS_ORIGINS[0]
+    # Marks this deployment's Stripe payments, because every deployment sharing
+    # a Stripe account receives the webhooks of all of them. Must be unique.
+    INSTANCE_ID = env_str("INSTANCE_ID") or FRONTEND_URL
     MAIL_DEFAULT_SENDER = env_str("MAIL_DEFAULT_SENDER") or "noreply@raceapp.com"
     # Branding in emails. SUPPORT_EMAIL is the contact address for races
     # without their own; EMAIL_LOGO_URL must be a public image URL.

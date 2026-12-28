@@ -87,6 +87,7 @@ def create_registration_checkout_session(
     members_count,
     race_id,
     team_id,
+    instance_id,
     payment_type=None,
     customer_email=None,
     customer_name=None,
@@ -102,6 +103,7 @@ def create_registration_checkout_session(
     stripe.api_key = secret_key
 
     metadata = {
+        "instance": instance_id,
         "registration_slug": registration_slug,
         "race_id": str(race_id),
         "team_id": str(team_id),

@@ -297,6 +297,8 @@ How to configure restricted key in Stripe Dashboard:
 
 Webhook endpoints in Stripe Dashboard: add the endpoint URL below (event `checkout.session.completed`) once in test mode and once in live mode, and put each endpoint's signing secret into `STRIPE_TEST_WEBHOOK_SECRET` / `STRIPE_LIVE_WEBHOOK_SECRET`.
 
+**Several deployments on one Stripe account:** Stripe sends each event to every endpoint of the account, so each deployment also receives the others' payments. Each one handles only the Checkout sessions it created (known by session id, or marked with its `INSTANCE_ID` in the session metadata) and answers `200 Event ignored` to the rest. `INSTANCE_ID` defaults to the first `CORS_ORIGINS` entry, so it needs setting only when two deployments share that value. Each deployment still needs its own webhook endpoint and signing secret.
+
 Webhook endpoint in backend:
 
 ```text
@@ -405,6 +407,8 @@ BREVO_WEBHOOK_SECRET=replace-with-random-secret
 
 5) Save and send a test webhook from Brevo.
 
+How events are matched: every email is sent with a unique id in the `X-Mailin-custom` header, which is stored in `RegistrationEmailLog.provider_message_id` and which Brevo repeats in its events. Events with an unknown id (password resets, emails of another deployment on the same Brevo account) are counted as `skipped`.
+
 Expected behavior:
 - `200` when webhook secret and payload are valid.
 - `401` when secret/header do not match backend config.
@@ -416,7 +420,7 @@ Quick manual test from terminal:
 curl -X POST https://<your-backend-domain>/api/race/registration/brevo/webhook/ \
   -H "Content-Type: application/json" \
   -H "X-Brevo-Webhook-Secret: replace-with-random-secret" \
-  -d '{"event":"delivered","email":"user@example.com","message-id":"msg-123","date":"2026-03-13T10:00:00Z"}'
+  -d '{"event":"delivered","email":"user@example.com","X-Mailin-custom":"<provider_message_id of the log row>","date":"2026-03-13T10:00:00Z"}'
 ```
 
 ### 4.7 Upload validation and limits
