@@ -1,6 +1,5 @@
 {
   "nav": {
-    "brand": "Race App",
     "adminBrand": "Race App - Admin",
     "activeRace": "Active Race",
     "map": "Map",
@@ -460,12 +459,17 @@
       "translationFieldName": "Name",
       "translationFieldDescription": "Description",
       "translationFieldRaceGreeting": "Race greeting",
+      "translationFieldContactNote": "Contact note",
       "translationFieldFinish": "Finish name",
       "translationFieldBivak": "Bivak {{index}} name",
       "sectionBasics": "Basics",
       "fieldName": "Name",
       "fieldRaceGreeting": "Race greeting",
       "raceGreetingHelp": "Shown in registration confirmation emails.",
+      "fieldContactEmail": "Contact email",
+      "contactEmailHelp": "Address for participants' questions, shown in registration confirmation emails. Empty uses the deployment's support email, if one is set.",
+      "fieldContactNote": "Contact note",
+      "contactNoteHelp": "Optional extra line under the contact email, e.g. where else to ask.",
       "fieldDescription": "Description",
       "sectionSchedule": "Schedule",
       "scheduleHelp": "Teams see the checkpoints in the first window and can log visits in the second, which must lie inside it.",
@@ -972,5 +976,9 @@
     "add": "Add to team favourites",
     "remove": "Remove from team favourites",
     "saveFailed": "Failed to save favourite: {{message}}"
+  },
+  "stripeTestMode": {
+    "admin": "Stripe test mode: registration payments are not real and no money is charged.",
+    "public": "Test mode: no real payment is taken. Pay with a Stripe test card such as 4242 4242 4242 4242."
   }
 }

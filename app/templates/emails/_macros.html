@@ -1,0 +1,68 @@
+{#- Building blocks for email templates. Styles are inline because many email
+    clients (Outlook, some Gmail apps) drop <style> blocks and classes. -#}
+{% from "emails/_theme.html" import font, accent, accent_text, muted, text, panel_bg, panel_border, success_bg, success_text %}
+
+{% macro badge(label) -%}
+<p style="margin: 0 0 20px;">
+    <span style="display: inline-block; background-color: {{ success_bg }}; color: {{ success_text }}; font-family: {{ font }}; font-size: 13px; font-weight: bold; line-height: 1; padding: 8px 14px; border-radius: 999px;">&#10003;&nbsp;{{ label }}</span>
+</p>
+{%- endmacro %}
+
+{% macro heading(label) -%}
+<h2 style="margin: 28px 0 12px; font-family: {{ font }}; font-size: 18px; line-height: 1.3; color: {{ accent_text }};">{{ label }}</h2>
+{%- endmacro %}
+
+{#- rows: (label, value) pairs; rows with an empty value are left out. -#}
+{% macro details(rows) -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 16px; background-color: {{ panel_bg }}; border: 1px solid {{ panel_border }}; border-radius: 8px; border-collapse: separate;">
+    {%- for label, value in rows if value %}
+    <tr>
+        <td style="padding: 10px 16px;{% if not loop.first %} border-top: 1px solid {{ panel_border }};{% endif %} font-family: {{ font }}; font-size: 14px; color: {{ muted }}; width: 40%; vertical-align: top;">{{ label }}</td>
+        <td style="padding: 10px 16px;{% if not loop.first %} border-top: 1px solid {{ panel_border }};{% endif %} font-family: {{ font }}; font-size: 15px; color: {{ text }}; font-weight: bold; vertical-align: top; word-break: break-word;">{{ value }}</td>
+    </tr>
+    {%- endfor %}
+</table>
+{%- endmacro %}
+
+{#- people: dicts with name and email; one row each, name above a mail link.
+    The <div> keeps a blank line between people in the plain-text version. -#}
+{% macro people(rows) -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 16px; background-color: {{ panel_bg }}; border: 1px solid {{ panel_border }}; border-radius: 8px; border-collapse: separate;">
+    {%- for person in rows %}
+    <tr>
+        <td style="padding: 10px 16px;{% if not loop.first %} border-top: 1px solid {{ panel_border }};{% endif %} font-family: {{ font }}; font-size: 15px; line-height: 1.4; color: {{ text }};">
+            <div>
+                {%- if person.name %}<strong>{{ person.name }}</strong><br>{% endif -%}
+                <a href="mailto:{{ person.email }}" style="font-size: 14px; color: {{ accent }}; word-break: break-all;">{{ person.email }}</a>
+            </div>
+        </td>
+    </tr>
+    {%- endfor %}
+</table>
+{%- endmacro %}
+
+{#- A button that keeps its colour where clients ignore CSS backgrounds on links. -#}
+{% macro button(url, label) -%}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin: 24px auto 12px;">
+    <tr>
+        <td align="center" bgcolor="{{ accent }}" style="border-radius: 8px; background-color: {{ accent }};">
+            <a href="{{ url }}" target="_blank" style="display: inline-block; padding: 14px 32px; font-family: {{ font }}; font-size: 16px; font-weight: bold; line-height: 1.2; color: #ffffff; text-decoration: none; border-radius: 8px;">{{ label }}</a>
+        </td>
+    </tr>
+</table>
+{%- endmacro %}
+
+{% macro link(url, label, bold=False) -%}
+<a href="{{ url }}" target="_blank" style="color: {{ accent }};{% if bold %} font-weight: bold;{% endif %}">{{ label }}</a>
+{%- endmacro %}
+
+{% macro small(label) -%}
+<p style="margin: 0 0 12px; font-family: {{ font }}; font-size: 13px; line-height: 1.5; color: {{ muted }};">{{ label }}</p>
+{%- endmacro %}
+
+{#- The raw link under a button, for clients that block buttons or links.
+    Left out of the plain-text version, where the button already shows the URL. -#}
+{% macro fallback_link(url, label) -%}
+<p data-plain-text="skip" style="margin: 0 0 12px; font-family: {{ font }}; font-size: 13px; line-height: 1.5; color: {{ muted }};">{{ label }}<br>
+    <a href="{{ url }}" target="_blank" style="color: {{ accent }}; word-break: break-all;">{{ url }}</a></p>
+{%- endmacro %}

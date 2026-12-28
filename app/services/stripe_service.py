@@ -1,3 +1,58 @@
+from app.config import STRIPE_MODES
+
+# Key prefixes say which Stripe mode a key belongs to. Webhook secrets
+# (whsec_...) don't, so a wrong one only shows up in stripe_mode_mismatch().
+_KEY_PREFIXES = {
+    "STRIPE_RESTRICTED_KEY": ("rk_", "sk_"),
+    "STRIPE_PUBLISHABLE_KEY": ("pk_",),
+}
+
+
+def stripe_key_mode(key, kinds=("rk_", "sk_", "pk_")):
+    """Return 'test' or 'live' for a Stripe key of one of the given kinds, else None."""
+    for kind in kinds:
+        for mode in STRIPE_MODES:
+            if key.startswith(f"{kind}{mode}_"):
+                return mode
+    return None
+
+
+def stripe_config_errors(config):
+    """Problems that mean the Stripe settings can't be right; empty when they're fine.
+
+    Unset keys are not reported here: a deployment may run without payments,
+    and ProductionConfig separately requires the restricted key.
+    """
+    mode = config.get("STRIPE_MODE")
+    if mode not in STRIPE_MODES:
+        return [f"STRIPE_MODE must be 'test' or 'live', not {mode!r}."]
+
+    prefix = f"STRIPE_{mode.upper()}_"
+    errors = []
+    for name, kinds in _KEY_PREFIXES.items():
+        key = str(config.get(name) or "").strip()
+        if not key:
+            continue
+        key_mode = stripe_key_mode(key, kinds)
+        env_name = prefix + name.removeprefix("STRIPE_")
+        if key_mode is None:
+            errors.append(f"{env_name} is not a Stripe key (expected {' or '.join(k + mode + '_' for k in kinds)}...).")
+        elif key_mode != mode:
+            errors.append(f"{env_name} is a {key_mode} key but STRIPE_MODE is {mode}.")
+    return errors
+
+
+def stripe_mode_mismatch(event_payload, mode):
+    """True when a webhook event comes from the other Stripe mode than configured.
+
+    Events without a livemode flag (none from Stripe itself) are not rejected.
+    """
+    livemode = event_payload.get("livemode")
+    if not isinstance(livemode, bool):
+        return False
+    return livemode != (mode == "live")
+
+
 def _to_plain_mapping(value):
     if isinstance(value, dict):
         return {key: _to_plain_mapping(item) for key, item in value.items()}

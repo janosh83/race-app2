@@ -358,6 +358,17 @@ def resolve_race_greeting(race, language=None):
     return race.race_greeting
 
 
+def resolve_race_contact_note(race, language=None):
+    """Resolve the race's contact note in a language; an empty translation means the base note."""
+    if not race:
+        return None
+
+    translation = get_race_translation_for_language(race, language)
+    if translation and translation.contact_note:
+        return translation.contact_note
+    return race.contact_note
+
+
 def resolve_race_category_name(race_category, race=None, language=None):
     """Resolve race category name in requested language with sensible fallbacks."""
     if not race_category:

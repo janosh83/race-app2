@@ -13,12 +13,14 @@ from app.schemas import BrevoWebhookEventSchema
 from app.services.stripe_service import construct_stripe_event
 from app.services.stripe_service import create_registration_checkout_session
 from app.services.stripe_service import get_checkout_receipt_url
+from app.services.stripe_service import stripe_mode_mismatch
 from app.utils import (
     utc_now,
     registration_mode as _registration_mode,
     resolve_language as _resolve_language,
     resolve_race_category_name as _resolve_race_category_name,
     resolve_race_greeting as _resolve_race_greeting,
+    resolve_race_contact_note as _resolve_race_contact_note,
     resolve_race_name as _resolve_race_name,
     stamp_registration_time_windows as _stamp_registration_time_windows,
 )
@@ -123,6 +125,10 @@ def _notify_admins_registration_completed(race, team, registration, payment_atte
                 admin_email=admin_email,
                 race_name=race.name if race else f'Race #{registration.race_id}',
                 team_name=team.name if team else f'Team #{registration.team_id}',
+                team_members=[
+                    {'name': member.name, 'email': member.email}
+                    for member in (team.members if team else [])
+                ],
                 registration_mode=_registration_mode(race) if race else None,
                 registration_id=registration.id,
                 race_id=registration.race_id,
@@ -249,6 +255,7 @@ def get_race_by_registration_slug(registration_slug):
             'categories': categories,
             'supported_languages': race.supported_languages,
             'default_language': race.default_language,
+            'payment_test_mode': current_app.config.get('STRIPE_MODE') != 'live',
         }
     ), 200
 
@@ -439,13 +446,10 @@ def create_checkout_by_registration_slug(registration_slug):
         )
         payment_type = individual_role
     else:
-        amount_cents = race.registration_team_amount_cents or current_app.config.get(
-            'STRIPE_REGISTRATION_TEAM_AMOUNT',
-            50,
-        )
+        amount_cents = race.registration_team_amount_cents
         payment_type = 'team'
 
-    currency = race.registration_currency or current_app.config.get('STRIPE_CURRENCY', 'czk')
+    currency = race.registration_currency
 
     try:
         session_data = create_registration_checkout_session(
@@ -453,7 +457,7 @@ def create_checkout_by_registration_slug(registration_slug):
             success_url=success_url,
             cancel_url=cancel_url,
             currency=currency,
-            amount_cents=int(amount_cents) * 100,
+            amount_cents=int(amount_cents),
             race_name=race.name,
             registration_slug=registration_slug,
             team_name=team_name,
@@ -489,7 +493,7 @@ def create_checkout_by_registration_slug(registration_slug):
                 stripe_session_id=session_data['session_id'],
                 payment_type=payment_type,
                 status='pending',
-                amount_cents=int(amount_cents) * 100,
+                amount_cents=int(amount_cents),
                 currency=(currency or '').lower(),
             )
         )
@@ -504,6 +508,31 @@ def create_checkout_by_registration_slug(registration_slug):
             'publishable_key': current_app.config.get('STRIPE_PUBLISHABLE_KEY', ''),
         }
     ), 201
+
+
+@race_registration_bp.route('/stripe/mode/', methods=['GET'])
+def get_stripe_mode():
+    """
+    Which Stripe mode payments use, for a test-mode banner.
+    ---
+    tags:
+      - Races
+    responses:
+      200:
+        description: The configured Stripe mode
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode:
+                  type: string
+                  enum: [test, live]
+                test_mode:
+                  type: boolean
+    """
+    mode = current_app.config.get('STRIPE_MODE')
+    return jsonify({'mode': mode, 'test_mode': mode != 'live'}), 200
 
 
 @race_registration_bp.route('/stripe/webhook/', methods=['POST'])
@@ -545,6 +574,21 @@ def stripe_registration_webhook():
         return jsonify({'message': 'Invalid webhook signature.'}), 400
 
     event_payload = _to_plain_mapping(event)
+
+    stripe_mode = current_app.config.get('STRIPE_MODE')
+    if stripe_mode_mismatch(event_payload, stripe_mode):
+        # The signature matched, so STRIPE_<MODE>_WEBHOOK_SECRET holds the
+        # secret of the other mode's endpoint. Not 2xx: Stripe keeps retrying,
+        # so the payment is confirmed once the secret is fixed.
+        logger.error(
+            'Stripe webhook mode mismatch: event %s has livemode=%s but STRIPE_MODE is %s; '
+            'check STRIPE_%s_WEBHOOK_SECRET',
+            event_payload.get('id'),
+            event_payload.get('livemode'),
+            stripe_mode,
+            str(stripe_mode).upper(),
+        )
+        return jsonify({'message': 'Webhook mode does not match the configured Stripe mode.'}), 400
 
     if event_payload.get('type') != 'checkout.session.completed':
         logger.debug('Stripe webhook event type ignored: %s', event_payload.get('type'))
@@ -664,6 +708,8 @@ def stripe_registration_webhook():
                     payment_confirmed_at=receipt_confirmed_at,
                     payment_receipt_url=receipt_url,
                     race_greeting=_resolve_race_greeting(race, email_language),
+                    contact_email=race.contact_email,
+                    contact_note=_resolve_race_contact_note(race, email_language),
                     return_result=True,
                 )
             except (OSError, ValueError, TypeError) as exc:

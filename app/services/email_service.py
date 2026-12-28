@@ -3,11 +3,40 @@ Email service for sending transactional emails.
 """
 import secrets
 import smtplib
+from datetime import datetime
 
 from flask_mail import Message
 from flask import current_app, render_template
 from app import mail
 from app.constants import SUPPORTED_LANGUAGES, DEFAULT_LANGUAGE
+from app.services.email_text import html_to_text
+
+_MONTHS_EN = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
+
+
+def format_amount(amount_cents, currency, lang):
+    """Format a minor-unit amount for an email, e.g. 1,250.00 CZK or 1 250,00 CZK."""
+    if amount_cents is None:
+        return None
+    value = f"{amount_cents / 100:,.2f}"
+    if lang == 'cs':
+        value = value.replace(',', ' ').replace('.', ',')
+    elif lang == 'de':
+        value = value.replace(',', '\x00').replace('.', ',').replace('\x00', '.')
+    currency = (currency or '').upper()
+    return f"{value} {currency}" if currency else value
+
+
+def format_datetime_utc(value, lang):
+    """Format a stored (naive UTC) datetime for an email; other values pass through."""
+    if not isinstance(value, datetime):
+        return value or None
+    time = f"{value:%H:%M} UTC"
+    if lang == 'cs':
+        return f"{value.day}. {value.month}. {value.year} {time}"
+    if lang == 'de':
+        return f"{value:%d.%m.%Y}, {time}"
+    return f"{value.day} {_MONTHS_EN[value.month - 1]} {value.year}, {time}"
 
 
 class EmailService:
@@ -29,6 +58,17 @@ class EmailService:
         return DEFAULT_LANGUAGE
 
     @staticmethod
+    def _render(template, lang, **context):
+        """Render emails/<lang>/<template> with the deployment's branding."""
+        return render_template(
+            f'emails/{lang}/{template}',
+            lang=lang,
+            app_name=current_app.config.get('APP_NAME') or 'Race App',
+            logo_url=current_app.config.get('EMAIL_LOGO_URL'),
+            **context,
+        )
+
+    @staticmethod
     def _send_email_result(subject, recipient, body_text, body_html=None):
         """
         Send an email using Flask-Mail and return a detailed result object.
@@ -42,6 +82,10 @@ class EmailService:
         Returns:
             dict: Structured result with success/error/provider fields
         """
+        if body_text is None and body_html:
+            # A text part next to the HTML one: spam filters score HTML-only
+            # mail worse, and text-only readers need it.
+            body_text = html_to_text(body_html)
         try:
             msg = Message(
                 subject=subject,
@@ -96,7 +140,7 @@ class EmailService:
         }
         subject = subjects.get(lang, subjects['en'])
 
-        body_html = render_template(f'emails/{lang}/password_reset.html', reset_link=reset_link)
+        body_html = EmailService._render('password_reset.html', lang, reset_link=reset_link)
 
         result = EmailService._send_email_result(subject, user_email, None, body_html)
         return result if return_result else result.get('success', False)
@@ -116,6 +160,8 @@ class EmailService:
         payment_confirmed_at=None,
         payment_receipt_url=None,
         race_greeting=None,
+        contact_email=None,
+        contact_note=None,
         return_result=False,
     ):
         """
@@ -153,19 +199,31 @@ class EmailService:
         resolved_race_greeting = (race_greeting or default_greetings.get(lang, default_greetings['en'])).strip()
         resolved_race_greeting = resolved_race_greeting.replace('{user_name}', user_name)
 
-        body_html = render_template(
-            f'emails/{lang}/registration_confirmation.html',
+        # Only the Stripe webhook passes payment details; emails sent by admins
+        # (imported or free registrations) must not claim a payment.
+        payment = None
+        if payment_amount_cents or payment_reference:
+            payment = {
+                'amount': format_amount(payment_amount_cents, payment_currency, lang) if payment_amount_cents else None,
+                'confirmed_at': format_datetime_utc(payment_confirmed_at, lang),
+                'reference': payment_reference,
+                'receipt_url': payment_receipt_url,
+            }
+
+        body_html = EmailService._render(
+            'registration_confirmation.html',
+            lang,
+            user_email=user_email,
             user_name=user_name,
             race_name=race_name,
             team_name=team_name,
             race_category=race_category,
             reset_link=reset_link,
-            payment_amount_cents=payment_amount_cents,
-            payment_currency=(payment_currency or '').upper() if payment_currency else None,
-            payment_reference=payment_reference,
-            payment_confirmed_at=payment_confirmed_at,
-            payment_receipt_url=payment_receipt_url,
+            payment=payment,
             race_greeting=resolved_race_greeting,
+            # A race without its own contact uses the deployment's.
+            contact_email=contact_email or current_app.config.get('SUPPORT_EMAIL') or None,
+            contact_note=(contact_note or '').strip() or None,
         )
 
         result = EmailService._send_email_result(subject, user_email, None, body_html)
@@ -186,26 +244,27 @@ class EmailService:
         payment_currency=None,
         payment_reference=None,
         payment_confirmed_at=None,
+        team_members=None,
         return_result=False,
     ):
-        """Send an admin notification when registration payment is confirmed."""
+        """Send an admin notification when registration payment is confirmed.
+
+        team_members: list of {'name': ..., 'email': ...} dicts.
+        """
         lang = EmailService._get_template_language(language)
-        mode_display = registration_mode or "unknown"
-        amount_display = (
-            f"{(payment_amount_cents or 0) / 100:.2f} {(payment_currency or '').upper()}".strip()
-            if payment_amount_cents is not None
-            else "N/A"
-        )
+        mode_display = registration_mode
+        amount_display = format_amount(payment_amount_cents, payment_currency, lang)
 
         subjects = {
-            'en': f'Registration completed: {team_name} / {race_name}',
-            'cs': f'Registrace dokoncena: {team_name} / {race_name}',
-            'de': f'Registrierung abgeschlossen: {team_name} / {race_name}',
+            'en': f'New registration: {team_name} / {race_name}',
+            'cs': f'Nová registrace: {team_name} / {race_name}',
+            'de': f'Neue Anmeldung: {team_name} / {race_name}',
         }
         subject = subjects.get(lang, subjects['en'])
         template_context = {
             "race_name": race_name,
             "team_name": team_name,
+            "team_members": team_members or [],
             "mode_display": mode_display,
             "registration_id": registration_id,
             "race_id": race_id,
@@ -213,9 +272,9 @@ class EmailService:
             "payment_type": payment_type,
             "amount_display": amount_display,
             "payment_reference": payment_reference,
-            "payment_confirmed_at": payment_confirmed_at,
+            "payment_confirmed_at": format_datetime_utc(payment_confirmed_at, lang),
         }
-        body_html = render_template(f"emails/{lang}/admin_registration_completed.html", **template_context)
+        body_html = EmailService._render("admin_registration_completed.html", lang, **template_context)
 
         result = EmailService._send_email_result(subject, admin_email, None, body_html)
         return result if return_result else result.get('success', False)

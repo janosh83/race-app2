@@ -580,6 +580,43 @@ def test_race_translation_crud(test_client, add_test_data, admin_auth_headers):
     assert all(item["language"] != "de" for item in list_resp.json)
 
 
+def test_race_contact_fields(test_client, add_test_data, admin_auth_headers):
+    """Contact email and note are saved on the race; the note can be translated."""
+    update_resp = test_client.put(
+        "/api/race/1/",
+        json={"contact_email": "crew@example.com", "contact_note": "Ask in the team chat."},
+        headers=admin_auth_headers,
+    )
+    assert update_resp.status_code == 200
+    race = test_client.get("/api/race/1/", headers=admin_auth_headers).json
+    assert race["contact_email"] == "crew@example.com"
+    assert race["contact_note"] == "Ask in the team chat."
+
+    invalid = test_client.put("/api/race/1/", json={"contact_email": "not-an-email"}, headers=admin_auth_headers)
+    assert invalid.status_code == 400
+
+    translation = test_client.post(
+        "/api/race/1/translations/",
+        json={"language": "de", "name": "Fahrt", "contact_note": "Fragen Sie im Team-Chat."},
+        headers=admin_auth_headers,
+    )
+    assert translation.status_code == 201
+    assert translation.json["contact_note"] == "Fragen Sie im Team-Chat."
+
+    # An empty translated note means "use the race's own note".
+    cleared = test_client.put(
+        "/api/race/1/translations/de/", json={"contact_note": ""}, headers=admin_auth_headers,
+    )
+    assert cleared.json["contact_note"] is None
+
+    removed = test_client.put(
+        "/api/race/1/", json={"contact_email": None, "contact_note": ""}, headers=admin_auth_headers,
+    )
+    assert removed.status_code == 200
+    race = test_client.get("/api/race/1/", headers=admin_auth_headers).json
+    assert race["contact_email"] is None and race["contact_note"] is None
+
+
 def test_race_translation_place_names(test_client, add_test_data, admin_auth_headers):
     """A race translation can name the finish and bivaks; the translated race
     uses them, and an emptied name falls back to the race's own."""
@@ -669,6 +706,11 @@ def test_get_race_by_registration_slug_success(test_client, add_test_data, test_
     assert response.json["allow_team_registration"] is True
     assert response.json["allow_individual_registration"] is False
     assert isinstance(response.json["categories"], list)
+    assert response.json["payment_test_mode"] is True
+
+    test_app.config["STRIPE_MODE"] = "live"
+    response = test_client.get("/api/race/registration/jarni-jizda-2026/")
+    assert response.json["payment_test_mode"] is False
 
 
 def test_get_race_by_registration_slug_translates_categories(test_client, add_test_data, test_app):
@@ -739,7 +781,7 @@ def test_create_checkout_by_registration_slug_success(test_client, add_test_data
         race.min_team_size = 1
         race.max_team_size = 5
         race.registration_currency = "usd"
-        race.registration_team_amount_cents = 777
+        race.registration_team_amount_cents = 77700
 
         category = RaceCategory(name="Open")
         team = Team(name="Road Runners")
@@ -826,8 +868,8 @@ def test_create_checkout_by_registration_slug_individual_role_pricing(test_clien
         race.allow_individual_registration = True
         race.min_team_size = 1
         race.max_team_size = 1
-        race.registration_driver_amount_cents = 420
-        race.registration_codriver_amount_cents = 170
+        race.registration_driver_amount_cents = 42000
+        race.registration_codriver_amount_cents = 17000
 
         category = RaceCategory(name="Open")
         team = Team(name="Role Team")
@@ -861,7 +903,7 @@ def test_create_checkout_by_registration_slug_individual_role_pricing(test_clien
     )
 
     assert response.status_code == 201
-    assert called["amount_cents"] == (170 * 100)
+    assert called["amount_cents"] == 17000
 
 
 def test_create_checkout_by_registration_slug_missing_stripe_config(test_client, add_test_data, test_app, monkeypatch):
@@ -941,6 +983,8 @@ def test_stripe_registration_webhook_marks_payment_confirmed(test_client, add_te
         race.registration_slug = "webhook-race"
         race.registration_enabled = True
         race.race_greeting = "Ahoj {user_name},"
+        race.contact_email = "crew@example.com"
+        race.contact_note = "Ptej se ve skupině."
         race.supported_languages = ["cs", "en", "de"]
         race.translations.append(
             RaceTranslation(
@@ -948,6 +992,7 @@ def test_stripe_registration_webhook_marks_payment_confirmed(test_client, add_te
                 name="Frühjahrsfahrt DE",
                 description="Beschreibung DE",
                 race_greeting="Hallo {user_name},",
+                contact_note="Fragen Sie in der Gruppe.",
             )
         )
 
@@ -1032,6 +1077,8 @@ def test_stripe_registration_webhook_marks_payment_confirmed(test_client, add_te
     assert first_call["race_name"] == "Frühjahrsfahrt DE"
     assert first_call["race_category"] == "Webhook DE"
     assert first_call["race_greeting"] == "Hallo {user_name},"
+    assert first_call["contact_email"] == "crew@example.com"
+    assert first_call["contact_note"] == "Fragen Sie in der Gruppe."
 
 
 def test_stripe_registration_webhook_uses_race_default_language_when_user_preference_missing(
@@ -1168,6 +1215,9 @@ def test_stripe_registration_webhook_sends_admin_notification_when_configured(te
     assert admin_calls[0]["team_id"] == team_id
     assert admin_calls[0]["language"] == "cs"
     assert admin_calls[0]["payment_type"] == "driver"
+    assert admin_calls[0]["team_members"] == [
+        {"name": "Webhook Admin User", "email": "webhook-admin-user@example.com"},
+    ]
 
     with test_app.app_context():
         registration = Registration.query.filter_by(race_id=race_id, team_id=team_id).first()
@@ -1628,3 +1678,54 @@ def test_stripe_registration_webhook_commit_integrity_error_is_idempotent(test_c
 
 
 
+
+
+@pytest.mark.parametrize("mode, test_mode", [("test", True), ("live", False)])
+def test_stripe_mode_endpoint_reports_configured_mode(test_client, test_app, mode, test_mode):
+    """The public mode endpoint drives the test-mode banner."""
+    test_app.config["STRIPE_MODE"] = mode
+
+    response = test_client.get("/api/race/registration/stripe/mode/")
+
+    assert response.status_code == 200
+    assert response.json == {"mode": mode, "test_mode": test_mode}
+
+
+@pytest.mark.parametrize("mode, livemode", [("live", False), ("test", True)])
+def test_stripe_registration_webhook_rejects_event_of_other_mode(test_client, add_test_data, test_app, monkeypatch, caplog, mode, livemode):
+    """An event from the other Stripe mode is refused without touching registrations."""
+    test_app.config["STRIPE_MODE"] = mode
+    with test_app.app_context():
+        race = Race.query.filter_by(id=1).first()
+        team = Team(name="Mode Team")
+        category = RaceCategory(name="Mode")
+        db.session.add_all([team, category])
+        db.session.flush()
+        race.categories.append(category)
+        db.session.add(Registration(race_id=race.id, team_id=team.id, race_category_id=category.id))
+        db.session.commit()
+        team_id = team.id
+
+    monkeypatch.setattr(
+        "app.routes.race_api.registration.construct_stripe_event",
+        lambda **kwargs: {
+            "id": "evt_other_mode",
+            "type": "checkout.session.completed",
+            "livemode": livemode,
+            "data": {"object": {"id": "cs_other_mode", "metadata": {"race_id": "1", "team_id": str(team_id)}}},
+        },
+    )
+
+    response = test_client.post(
+        "/api/race/registration/stripe/webhook/",
+        data=b"{}",
+        headers={"Stripe-Signature": "test-signature"},
+    )
+
+    assert response.status_code == 400
+    assert "does not match the configured Stripe mode" in response.json["message"]
+    assert f"STRIPE_{mode.upper()}_WEBHOOK_SECRET" in caplog.text
+    with test_app.app_context():
+        registration = Registration.query.filter_by(race_id=1, team_id=team_id).first()
+        assert registration.payment_confirmed is False
+        assert registration.stripe_session_id is None

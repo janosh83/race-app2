@@ -9,6 +9,7 @@ const toQueryString = (params = {}) => {
 
 export const adminApi = {
   listRaces: () => apiFetch('/api/race/'),  // OK
+  getStripeMode: () => apiFetch('/api/race/registration/stripe/mode/'),
   createRace: (payload) => apiFetch('/api/race/', { method: 'POST', body: payload }),  // OK
   updateRace: (raceId, payload) => apiFetch(`/api/race/${raceId}/`, { method: 'PUT', body: payload }),  // OK
 

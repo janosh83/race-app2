@@ -28,6 +28,7 @@ from app.utils import (
   resolve_language as _resolve_language,
   resolve_race_category_name as _resolve_race_category_name,
   resolve_race_greeting as _resolve_race_greeting,
+  resolve_race_contact_note as _resolve_race_contact_note,
   resolve_race_name as _resolve_race_name,
   get_registration_time_windows,
   stamp_registration_time_windows,
@@ -77,6 +78,8 @@ def _retry_single_registration_email_log(failed_log, race):
             reset_token=reset_token,
             language=email_language,
             race_greeting=_resolve_race_greeting(race, email_language),
+            contact_email=race.contact_email,
+            contact_note=_resolve_race_contact_note(race, email_language),
             return_result=True,
         )
     except (OSError, ValueError, TypeError) as exc:
@@ -939,6 +942,8 @@ def send_registration_emails(race_id):
                     reset_token=reset_token,
                     language=email_language,
                     race_greeting=_resolve_race_greeting(race, email_language),
+                    contact_email=race.contact_email,
+                    contact_note=_resolve_race_contact_note(race, email_language),
                     return_result=True,
                 )
                 add_registration_email_log(

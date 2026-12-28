@@ -40,12 +40,12 @@ A web application for running orienteering-style races: organisers set up races 
 ```text
 app/
   __init__.py          app factory create_app(): config, CORS, logging, production safety checks
-  config.py            DevelopmentConfig / ProductionConfig / TestConfig, all env-backed settings
+  config.py            DevelopmentConfig / ProductionConfig / TestConfig, all settings
   models.py            SQLAlchemy models        schemas.py   Marshmallow schemas
   routes/              auth.py, race.py, checkpoint.py, task.py, team.py, user.py, race_category.py
   routes/race_api/     race-scoped endpoints: registration (+ Stripe/Brevo webhooks), visits, results,
                        statistics, positions, team_paths, checkpoints, tasks, team_payment, ...
-  services/            email_service.py, email_tracking_service.py, stripe_service.py
+  services/            email_service.py, email_text.py, email_tracking_service.py, stripe_service.py
   templates/emails/    localized email templates (en/cs/de)
 migrations/            Alembic migrations
 tests/                 backend tests (pytest)
@@ -97,7 +97,7 @@ my-frontend/
 
 - Python 3.11 (the version used in CI)
 - Node.js 22 (Vite 8 needs Node 20.19+ or 22.12+)
-- Git, and optionally the [Stripe CLI](https://docs.stripe.com/stripe-cli) for payment testing
+- Git, and optionally the [Stripe CLI](https://docs.stripe.com/stripe-cli) for payment testing and [Mailpit](https://mailpit.axllent.org/) for viewing emails (Windows: `winget install axllent.mailpit`, macOS: `brew install mailpit`)
 
 ### 3.2 Backend
 
@@ -119,17 +119,15 @@ JWT_SECRET_KEY=dev-jwt-secret
 DATABASE_URL=sqlite:///app.db
 CORS_ORIGINS=http://localhost:5173
 
-# Local SMTP sink, see 3.5
-MAIL_SERVER=localhost
-MAIL_PORT=1025
-MAIL_USE_TLS=false
+# Mail goes to localhost:1025 without TLS by default, see 3.5
 MAIL_DEFAULT_SENDER=noreply@localhost.dev
 ADMIN_EMAIL=admin@example.com
 
 # Stripe test mode, see 7)
-STRIPE_RESTRICTED_KEY=rk_test_...
-STRIPE_PUBLISHABLE_KEY=pk_test_...
-STRIPE_WEBHOOK_SECRET=whsec_...        # printed by `stripe listen`
+STRIPE_MODE=test
+STRIPE_TEST_RESTRICTED_KEY=rk_test_...
+STRIPE_TEST_PUBLISHABLE_KEY=pk_test_...
+STRIPE_TEST_WEBHOOK_SECRET=whsec_...   # printed by `stripe listen`
 
 # Optional: lets you try the Brevo webhook locally with curl, see 8.3
 BREVO_WEBHOOK_SECRET=dev-brevo-secret
@@ -180,7 +178,15 @@ AirPlay Receiver (Control Center) may already listen on port 5000. Turn it off i
 
 ### 3.5 Local email
 
-Start an SMTP sink in a separate terminal; with the `.env` above every email the app sends is printed there instead of being delivered:
+`DevelopmentConfig` sends mail to `localhost:1025` without TLS. Run Mailpit in a separate terminal to catch it:
+
+```bash
+mailpit
+```
+
+It shows every email at http://localhost:8025: rendered HTML, source, headers and the plain-text part, plus an HTML compatibility check for email clients and a link checker. Nothing is delivered to the real recipients. Messages are kept only until Mailpit stops unless you pass `--database mailpit.db`.
+
+Without Mailpit, `aiosmtpd` (in `requirements-dev.txt`) prints raw messages to the terminal:
 
 ```bash
 python -m aiosmtpd -n -l localhost:1025
@@ -235,32 +241,36 @@ JWT_SECRET_KEY=<random, 32+ chars, different from SECRET_KEY>
 DATABASE_URL=<Render PostgreSQL internal connection string>
 CORS_ORIGINS=https://your-frontend.onrender.com
 
-# Frontend and backend on different domains: the refresh cookie must be sent cross-site
-JWT_COOKIE_SECURE=true
-JWT_COOKIE_SAMESITE=None
-
-MAIL_SERVER=smtp-relay.brevo.com
-MAIL_PORT=587
-MAIL_USE_TLS=true
 MAIL_USERNAME=<Brevo SMTP login>
 MAIL_PASSWORD=<Brevo SMTP key>
 MAIL_DEFAULT_SENDER=noreply@yourdomain.com       # must be a sender/domain verified in Brevo
 REGISTRATION_ADMIN_EMAILS=admin1@yourdomain.com,admin2@yourdomain.com
 BREVO_WEBHOOK_SECRET=<random string>
 
-STRIPE_RESTRICTED_KEY=rk_live_...
-STRIPE_PUBLISHABLE_KEY=pk_live_...
-STRIPE_WEBHOOK_SECRET=whsec_...                  # from the live webhook endpoint, see 7.2
+# Branding (5.4); keep APP_NAME equal to the frontend's VITE_APP_NAME
+APP_NAME=Your Race App
+SUPPORT_EMAIL=help@yourdomain.com
+
+# test while trying the app out; switch to live when real payments start (7.2)
+STRIPE_MODE=test
+STRIPE_TEST_RESTRICTED_KEY=rk_test_...
+STRIPE_TEST_PUBLISHABLE_KEY=pk_test_...
+STRIPE_TEST_WEBHOOK_SECRET=whsec_...
+STRIPE_LIVE_RESTRICTED_KEY=rk_live_...
+STRIPE_LIVE_PUBLISHABLE_KEY=pk_live_...
+STRIPE_LIVE_WEBHOOK_SECRET=whsec_...
 
 IMAGE_UPLOAD_FOLDER=/var/data/images            # on the persistent disk
 ```
 
 Generate secrets with `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
 
-What `ProductionConfig` checks at startup:
+`ProductionConfig` already defaults to Brevo SMTP and to a refresh cookie with `Secure` and `SameSite=None`, which a frontend on a separate HTTPS domain needs.
 
-- It **refuses to start** if `SECRET_KEY` or `JWT_SECRET_KEY` is shorter than 32 characters or a known default, or if `STRIPE_RESTRICTED_KEY` is empty.
-- It **logs a `config_safety_check` warning** for mail/Stripe settings left at their defaults, for a SQLite database, for `localhost` in `CORS_ORIGINS`, and when no admin notification recipient is set. Check the deploy log for these after every configuration change.
+What is checked at startup:
+
+- It **refuses to start** if `SECRET_KEY` or `JWT_SECRET_KEY` is shorter than 32 characters or a known default, if the restricted key of the selected Stripe mode is empty, or if the Stripe configuration is invalid (see [7.2](#72-setup)).
+- It **logs a `config_safety_check` warning** for missing mail, Brevo, Stripe, database or CORS variables, for old Stripe variables that are no longer read, for a SQLite database, for `localhost` in `CORS_ORIGINS`, and when no admin notification recipient is set. Check the deploy log for these after every configuration change.
 
 Uploaded photos are stored on the filesystem in `IMAGE_UPLOAD_FOLDER` (default `app/static/images`). Everything outside a persistent disk is wiped on each deploy, so `IMAGE_UPLOAD_FOLDER` must point to a folder on the service's persistent disk (the folder is created at startup). A service with a disk runs as a single instance and has no zero-downtime deploys.
 
@@ -279,6 +289,7 @@ The rewrite rule makes deep links such as `/register/<slug>` load the app instea
 VITE_API_URL=https://your-backend.onrender.com
 VITE_MAPY_API_KEY=your-mapy-api-key
 VITE_DEBUG_MODE=false
+VITE_APP_NAME=Your Race App
 ```
 
 `VITE_*` values are built into the JavaScript bundle, so changing them requires a new build.
@@ -287,40 +298,57 @@ VITE_DEBUG_MODE=false
 
 1. Create the first admin account, for example with `FLASK_CONFIG=app.config.ProductionConfig python seed.py` in the Render Shell. In production mode it **recreates the schema** (all data is lost) and creates only one admin user, so run it only on an empty database and change the password right away.
 2. Set up the Stripe webhook ([7.2](#72-setup)) and the Brevo webhook ([8.2](#82-delivery-tracking-webhook)).
-3. Make a real registration with a small amount and check that the confirmation and admin emails arrive.
+3. Make a test registration (`STRIPE_MODE=test`) and check that the confirmation and admin emails arrive. After switching to live, repeat it with a small real payment.
+
+### 5.4 Branding and contact details
+
+Nothing about one organiser is written into the code: each deployment sets its name, and each race its contact details. Backend variables are read at startup, the frontend's at build time.
+
+| Variable | Where | Default | Used for |
+| --- | --- | --- | --- |
+| `APP_NAME` | backend | `Race App` | email header, password reset email |
+| `SUPPORT_EMAIL` | backend | none | contact address in registration emails of races without their own |
+| `EMAIL_LOGO_URL` | backend | `<frontend URL>/logo192.png` | logo in the email header; must be a public URL |
+| `VITE_APP_NAME` | frontend | `Race App` | top bar, login screen, browser tab title, web app manifest |
+
+To use your own logo, replace `favicon.ico`, `logo192.png` and `logo512.png` in `my-frontend/public/`. Emails load the logo from the deployed frontend, so locally it only shows while the frontend dev server runs, and many email clients show images only after the reader allows them.
+
+Per race (admin race form, Basics):
+
+- **Contact email**: shown in the registration confirmation as the address for questions; empty uses `SUPPORT_EMAIL`.
+- **Contact note**: an optional extra line under it, such as "You can also ask in the WhatsApp group."; translatable like the race greeting.
+
+When neither is set, the registration email has no contact line.
 
 ## 6) Configuration reference
 
-All backend settings are read in `app/config.py`. The default applies when the variable is not set.
+The environment holds only secrets and values that differ between deployments. The default applies when the variable is not set.
 
 ### Backend (root `.env` or service environment)
 
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `FLASK_CONFIG` | `app.config.DevelopmentConfig` | `app.config.ProductionConfig` in production |
-| `SECRET_KEY`, `JWT_SECRET_KEY` | insecure placeholders | 32+ random characters in production (enforced) |
+| `SECRET_KEY`, `JWT_SECRET_KEY` | fixed dev values in development, none in production | 32+ random characters in production (enforced) |
 | `DATABASE_URL` | `sqlite:///app.db` | SQLite file lives in `instance/` |
 | `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated frontend origins. The **first** one is also used as the base URL for links in emails |
-| `JWT_COOKIE_SECURE` | `false` | `true` in production |
-| `JWT_COOKIE_SAMESITE` | `Lax` | `None` when frontend and backend are on different sites (requires `JWT_COOKIE_SECURE=true`) |
-| `JWT_ACCESS_TOKEN_EXPIRES_SECONDS` | `1800` | Access token lifetime |
-| `JWT_REFRESH_TOKEN_EXPIRES_DAYS` | `30` | Refresh token lifetime |
-| `JWT_REFRESH_GRACE_SECONDS` | `60` | How long a rotated refresh token keeps working (parallel tabs, lost responses) |
-| `MAIL_SERVER`, `MAIL_PORT`, `MAIL_USE_TLS` | `smtp-relay.brevo.com`, `587`, `true` | |
+| `JWT_COOKIE_SECURE` | `false`; `true` in production | |
+| `JWT_COOKIE_SAMESITE` | `Lax`; `None` in production | `None` is required when frontend and backend are on different sites, and needs `Secure` and HTTPS. Can be `Lax` if they share a site |
+| `MAIL_SERVER`, `MAIL_PORT`, `MAIL_USE_TLS` | development: `localhost`, `1025`, `false`; production: `smtp-relay.brevo.com`, `587`, `true` | Set only to use another server |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | empty | Brevo SMTP login and SMTP key |
 | `MAIL_DEFAULT_SENDER` | `noreply@raceapp.com` | |
 | `REGISTRATION_ADMIN_EMAILS` | empty | Recipients of "registration completed" emails, separated by `,` or `;` |
 | `ADMIN_EMAIL` | empty | Used when `REGISTRATION_ADMIN_EMAILS` is empty |
 | `BREVO_WEBHOOK_SECRET` | empty | Brevo webhook returns 503 while empty |
-| `BREVO_WEBHOOK_SECRET_HEADER` | `X-Brevo-Webhook-Secret` | Header carrying the secret |
-| `STRIPE_RESTRICTED_KEY` | empty | Required in production |
-| `STRIPE_PUBLISHABLE_KEY` | empty | Returned to the frontend with the checkout session |
-| `STRIPE_WEBHOOK_SECRET` | empty | Stripe webhook returns 503 while empty |
-| `STRIPE_CURRENCY`, `STRIPE_REGISTRATION_TEAM_AMOUNT`, `STRIPE_REGISTRATION_INDIVIDUAL_AMOUNT` | `czk`, `50`, `25` | Fallbacks only; each race has its own pricing in the admin UI |
+| `APP_NAME`, `SUPPORT_EMAIL`, `EMAIL_LOGO_URL` | see [5.4](#54-branding-and-contact-details) | Branding in emails |
+| `STRIPE_MODE` | `test` | `test` or `live`; picks the key set below |
+| `STRIPE_TEST_RESTRICTED_KEY`, `STRIPE_LIVE_RESTRICTED_KEY` | empty | The selected mode's key is required in production |
+| `STRIPE_TEST_PUBLISHABLE_KEY`, `STRIPE_LIVE_PUBLISHABLE_KEY` | empty | Returned to the frontend with the checkout session |
+| `STRIPE_TEST_WEBHOOK_SECRET`, `STRIPE_LIVE_WEBHOOK_SECRET` | empty | Stripe webhook returns 503 while the selected mode's secret is empty |
 | `IMAGE_UPLOAD_FOLDER` | `app/static/images` | Where uploaded photos are stored |
-| `MAX_CONTENT_LENGTH` | `5242880` (5 MB) | Larger uploads get `413` |
 | `LOG_LEVEL` | `INFO` | `DEBUG` for more detail |
-| `LOG_REQUESTS` | `true` | One log line per request, see [9.1](#91-logging) |
+
+Fixed settings are plain attributes in `app/config.py`, not environment variables: JWT lifetimes (access 30 min, refresh 30 days, 60 s grace period for a rotated refresh token), `MAX_CONTENT_LENGTH` (5 MB; larger uploads get `413`), `BREVO_WEBHOOK_SECRET_HEADER` (`X-Brevo-Webhook-Secret`) and `LOG_REQUESTS` (one log line per request, see [9.1](#91-logging)). Registration currency and prices are set per race in the admin UI.
 
 ### Frontend (`my-frontend/.env`)
 
@@ -329,6 +357,7 @@ All backend settings are read in `app/config.py`. The default applies when the v
 | `VITE_API_URL` | Backend base URL |
 | `VITE_MAPY_API_KEY` | [Mapy.com](https://developer.mapy.com/) API key for map tiles |
 | `VITE_DEBUG_MODE` | `true` enables the debug logger (`src/utils/logger.js`) |
+| `VITE_APP_NAME` | App name, default `Race App`; see [5.4](#54-branding-and-contact-details) |
 
 ### CORS
 
@@ -353,6 +382,15 @@ curl -i -X OPTIONS http://127.0.0.1:5000/api/race/ \
 
 ### 7.2 Setup
 
+**Test and live mode.** Stripe keeps the modes apart: each has its own API keys and webhook endpoints. The backend holds both key sets (`STRIPE_TEST_*` and `STRIPE_LIVE_*`) and `STRIPE_MODE` picks the one in use; only that set has to be filled in. Going live is a single change, `STRIPE_MODE=live`, plus a restart.
+
+- The backend refuses to start when `STRIPE_MODE` is not `test`/`live`, or when a key of the selected set belongs to the other mode or is the wrong kind (restricted key `rk_<mode>_` or `sk_<mode>_`, publishable key `pk_<mode>_`).
+- Webhook secrets don't show their mode, so the webhook instead rejects (400) events whose `livemode` doesn't match `STRIPE_MODE`. Stripe keeps retrying, so the payment is confirmed once the secret is fixed.
+- In test mode the admin pages and the public registration page show a "test mode" banner.
+- The old variables `STRIPE_RESTRICTED_KEY`, `STRIPE_PUBLISHABLE_KEY` and `STRIPE_WEBHOOK_SECRET` are no longer read; a startup warning names any that are still set.
+
+Before switching a deployment to live, delete test races/registrations: they stay in the database, and their Stripe sessions can't be looked up with live keys.
+
 **Restricted API key** (Dashboard → Developers → API keys → Create restricted key), separately in test mode and live mode:
 
 | Permission | Why |
@@ -361,13 +399,13 @@ curl -i -X OPTIONS http://127.0.0.1:5000/api/race/ \
 | Payment Intents: Read | find the receipt URL for the confirmation email |
 | Charges: Read | fallback for the receipt URL |
 
-Webhooks need no API key permission; they are verified with `STRIPE_WEBHOOK_SECRET`.
+Webhooks need no API key permission; they are verified with the webhook signing secret. Put the keys into `STRIPE_TEST_RESTRICTED_KEY` / `STRIPE_LIVE_RESTRICTED_KEY`.
 
-**Webhook endpoint** (Dashboard → Developers → Webhooks → Add endpoint):
+**Webhook endpoint** (Dashboard → Developers → Webhooks → Add endpoint), once in test mode and once in live mode:
 
 - URL: `https://<backend-domain>/api/race/registration/stripe/webhook/`
 - Event: `checkout.session.completed`
-- Copy the endpoint's signing secret (`whsec_...`) into `STRIPE_WEBHOOK_SECRET`. Test mode and live mode endpoints have different secrets.
+- Copy the endpoint's signing secret (`whsec_...`) into `STRIPE_TEST_WEBHOOK_SECRET` / `STRIPE_LIVE_WEBHOOK_SECRET`.
 
 ### 7.3 Local testing and debugging
 
@@ -379,7 +417,7 @@ stripe listen --events checkout.session.completed \
   --forward-to localhost:5000/api/race/registration/stripe/webhook/
 ```
 
-`stripe listen` prints a signing secret `whsec_...`. Put it into `.env` as `STRIPE_WEBHOOK_SECRET` and restart the backend. Keep `stripe listen` running; it prints every event and the HTTP status your backend answered with.
+`stripe listen` prints a signing secret `whsec_...`. Put it into `.env` as `STRIPE_TEST_WEBHOOK_SECRET` (with `STRIPE_MODE=test`) and restart the backend. The secret normally stays the same between runs; `stripe listen --print-secret` shows it. Keep `stripe listen` running; it prints every event and the HTTP status your backend answered with.
 
 Then make a real test payment: open a race's registration page (`http://localhost:5173/register/<slug>`, registration must be enabled for the race in the admin), register, and pay with the test card `4242 4242 4242 4242` (any future expiry date, any CVC). Card numbers for declines, 3-D Secure etc. are listed in [Stripe's testing docs](https://docs.stripe.com/testing).
 
@@ -392,16 +430,17 @@ Then make a real test payment: open a race's registration page (`http://localhos
 | `200 Payment confirmed.` | Registration marked as paid | |
 | `200 Payment already confirmed.` | Duplicate delivery | Nothing; this is expected on retries |
 | `200 Event ignored` | Not `checkout.session.completed`, or metadata missing | Was the session created by this app? |
-| `400 Invalid webhook signature.` | Signature check failed | `STRIPE_WEBHOOK_SECRET` belongs to a different endpoint or mode (CLI vs Dashboard, test vs live); a proxy changed the request body |
+| `400 Invalid webhook signature.` | Signature check failed | `STRIPE_<MODE>_WEBHOOK_SECRET` belongs to a different endpoint (CLI vs Dashboard); a proxy changed the request body |
+| `400` with `Stripe webhook mode mismatch` in the log | Event from the other Stripe mode | `STRIPE_<MODE>_WEBHOOK_SECRET` holds the other mode's secret |
 | `404 Registration not found.` | No registration for the metadata's race/team | Registration deleted, or the event came from another environment's checkout (e.g. a test event forwarded to the wrong database) |
-| `503 Webhook is not configured.` | `STRIPE_WEBHOOK_SECRET` (or the key) is empty | Environment variables |
+| `503 Webhook is not configured.` | The selected mode's webhook secret (or restricted key) is empty | Environment variables |
 
 More hints:
 
 - Backend log lines start with `Stripe webhook ...` or `Stripe payment confirmed ...`; set `LOG_LEVEL=DEBUG` to also see ignored event types. Use the `request_id` to find all lines of one request ([9.1](#91-logging)).
 - To re-send a failed delivery: `stripe events resend <event_id>`, or "Resend" on the event in the Dashboard.
 - Payment stays "pending" on the registration page: the webhook never arrived (is `stripe listen` running? is the production endpoint URL right, including the trailing slash?).
-- Checkout creation fails: check the key has `Checkout Sessions: Write` and that test/live keys are not mixed. The admin dashboard's payments summary lists all payment attempts.
+- Checkout creation fails: check the key has `Checkout Sessions: Write`. The admin dashboard's payments summary lists all payment attempts.
 - Links in emails point to the wrong site: the first entry in `CORS_ORIGINS` is used as the frontend URL. (Stripe return URLs come from the registration page's own origin; the first `CORS_ORIGINS` entry is only a fallback for API clients that don't send them.)
 - No receipt link in the confirmation email: the key is missing `Payment Intents: Read` / `Charges: Read`.
 
@@ -409,7 +448,7 @@ More hints:
 
 ### 8.1 Sending
 
-The backend sends email through SMTP with Flask-Mail: password reset, registration confirmation (to each team member, in their language) and the "registration completed" notification to admins (in the race's default language). Templates are in `app/templates/emails/<en|cs|de>/`.
+The backend sends email through SMTP with Flask-Mail: password reset, registration confirmation (to each team member, in their language) and the "registration completed" notification to admins (in the race's default language). Templates are in `app/templates/emails/<en|cs|de>/`. Every email has an HTML part and a plain-text part generated from it (`app/services/email_text.py`).
 
 Brevo setup: Brevo → SMTP & API → SMTP tab gives the login (`MAIL_USERNAME`) and lets you create an SMTP key (`MAIL_PASSWORD`). Verify the sender or domain used in `MAIL_DEFAULT_SENDER` (Senders, Domains & Dedicated IPs), otherwise Brevo rejects or blocks the emails.
 
@@ -419,7 +458,7 @@ Each registration email is recorded in `RegistrationEmailLog` with status `sent`
 
 Brevo reports what happened to each email to `POST /api/race/registration/brevo/webhook/`, and the backend updates the email log status (`sent` → `delivered` → `opened`, or `bounced` / `blocked`). A status never goes back to a lower one.
 
-1. Set `BREVO_WEBHOOK_SECRET` (and optionally `BREVO_WEBHOOK_SECRET_HEADER`) on the backend.
+1. Set `BREVO_WEBHOOK_SECRET` on the backend.
 2. In Brevo → Transactional → Settings → Webhook, add a webhook:
    - URL: `https://<backend-domain>/api/race/registration/brevo/webhook/`
    - Custom header: `X-Brevo-Webhook-Secret: <BREVO_WEBHOOK_SECRET>`
@@ -432,10 +471,10 @@ How events are matched to log rows: the backend sends through SMTP and does not 
 
 | Symptom | What to check |
 | --- | --- |
-| Nothing arrives locally | Is the `aiosmtpd` sink running and `MAIL_SERVER=localhost`, `MAIL_PORT=1025`, `MAIL_USE_TLS=false`? |
+| Nothing arrives locally | Is Mailpit (or `aiosmtpd`) running on port 1025, and no `MAIL_SERVER`/`MAIL_PORT`/`MAIL_USE_TLS` in `.env` pointing elsewhere? |
 | Log status `failed` | The error message on the log row / backend log (`Failed to send email to ...`): wrong SMTP key, sender not verified, port blocked |
 | Status stays `sent` in production | Webhook not set up, wrong URL, or rejected. Check the webhook logs in Brevo and the backend log for `Brevo webhook ...` lines |
-| Webhook `401` | Header name or value differs from `BREVO_WEBHOOK_SECRET_HEADER` / `BREVO_WEBHOOK_SECRET` |
+| Webhook `401` | Header name or value differs from `X-Brevo-Webhook-Secret` / `BREVO_WEBHOOK_SECRET` |
 | Webhook `400` | Body is not JSON, or an event has no `event` field or no identity (`email` / `message-id`) |
 | Webhook `503` | `BREVO_WEBHOOK_SECRET` is empty |
 | Webhook `200` with `"skipped"` > 0 | Unknown event type, or no log row for that recipient. The response says how many events were `updated` and `skipped` |
@@ -454,7 +493,7 @@ curl -X POST http://localhost:5000/api/race/registration/brevo/webhook/ \
 
 ### 9.1 Logging
 
-Every request gets a correlation id: an incoming `X-Request-ID` header is reused, otherwise one is generated. It is returned in the `X-Request-ID` response header and included in every log line of that request. With `LOG_REQUESTS=true` each request ends with a line like:
+Every request gets a correlation id: an incoming `X-Request-ID` header is reused, otherwise one is generated. It is returned in the `X-Request-ID` response header and included in every log line of that request. With `LOG_REQUESTS = True` in `app/config.py` (the default) and `LOG_LEVEL` at `INFO` or lower, each request ends with a line like:
 
 ```text
 [2026-02-23 10:12:34,567] INFO in app [request_id=5db4...]: request_completed method=POST path=/api/race/registration/stripe/webhook/ status=200 duration_ms=32.17 remote_addr=127.0.0.1
@@ -467,9 +506,9 @@ On the frontend, `VITE_DEBUG_MODE=true` turns on debug output in the browser con
 | Problem | What to check |
 | --- | --- |
 | CORS errors in the browser | `CORS_ORIGINS` matches the frontend origin exactly; restart the backend after changing it |
-| Logged out after reload / refresh fails in production | `JWT_COOKIE_SECURE=true` and `JWT_COOKIE_SAMESITE=None` when frontend and backend are on different domains; HTTPS on both |
+| Logged out after reload / refresh fails in production | `FLASK_CONFIG` is `ProductionConfig` and `JWT_COOKIE_SECURE`/`JWT_COOKIE_SAMESITE` are not overridden when frontend and backend are on different domains; HTTPS on both |
 | Auth redirect loop | `VITE_API_URL` points to the right backend (and the frontend was rebuilt after changing it) |
-| Production backend does not start | Deploy log: `Unsafe production signing secrets` or `Missing required STRIPE_RESTRICTED_KEY` |
+| Production backend does not start | Deploy log: `Unsafe production signing secrets` `Missing required STRIPE_<MODE>_RESTRICTED_KEY`, or `Invalid Stripe configuration` (a key doesn't match `STRIPE_MODE`; the message names the variable) |
 | Map does not load | `VITE_MAPY_API_KEY` set and valid |
 | Location not available on phones | Browser geolocation works only over HTTPS (or on `localhost`) and needs the user's permission |
 | Photo upload rejected | `413`: larger than `MAX_CONTENT_LENGTH`; `400`: not a valid image (extension, MIME type and content are checked) |

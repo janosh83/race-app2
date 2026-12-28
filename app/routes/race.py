@@ -49,6 +49,8 @@ def serialize_race(race, name=None, description=None, race_greeting=None, places
     "name": name if name is not None else race.name,
     "description": description if description is not None else race.description,
     "race_greeting": race_greeting if race_greeting is not None else race.race_greeting,
+    "contact_email": race.contact_email,
+    "contact_note": race.contact_note,
     "finish_description": places.get("finish_description", race.finish_description),
     "finish_latitude": race.finish_latitude,
     "finish_longitude": race.finish_longitude,
@@ -91,6 +93,7 @@ def serialize_race_translation(translation):
     "name": translation.name,
     "description": translation.description,
     "race_greeting": translation.race_greeting,
+    "contact_note": translation.contact_note,
     "finish_description": translation.finish_description,
     "bivak_1_name": translation.bivak_1_name,
     "bivak_2_name": translation.bivak_2_name,
@@ -296,9 +299,23 @@ def create_race():
             end_logging_at = now + timedelta(seconds=int(end_log_offset or start_log_offset or 0))
 
     validate_race_location_state(data)
+    # Currency and prices left out of the request take the Race model defaults.
+    pricing = {
+        field: data[field]
+        for field in (
+            "registration_currency",
+            "registration_team_amount_cents",
+            "registration_individual_amount_cents",
+            "registration_driver_amount_cents",
+            "registration_codriver_amount_cents",
+        )
+        if field in data
+    }
     new_race = Race(name=data['name'],
                     description=data['description'],
                     race_greeting=data.get('race_greeting'),
+                    contact_email=data.get('contact_email') or None,
+                    contact_note=data.get('contact_note') or None,
                     finish_description=data.get('finish_description'),
                     finish_latitude=data.get('finish_latitude'),
                     finish_longitude=data.get('finish_longitude'),
@@ -323,14 +340,10 @@ def create_race():
                     max_team_size=data.get("max_team_size", 2),
                     allow_team_registration=data.get("allow_team_registration", True),
                     allow_individual_registration=data.get("allow_individual_registration", False),
-                    registration_currency=data.get("registration_currency", "czk"),
                     registration_pricing_strategy=data.get("registration_pricing_strategy", "team_flat"),
-                    registration_team_amount_cents=data.get("registration_team_amount_cents", 50),
-                    registration_individual_amount_cents=data.get("registration_individual_amount_cents", 25),
-                    registration_driver_amount_cents=data.get("registration_driver_amount_cents", 25),
-                    registration_codriver_amount_cents=data.get("registration_codriver_amount_cents", 15),
                     supported_languages=data.get("supported_languages", list(SUPPORTED_LANGUAGES)),
-                    default_language=data.get("default_language", DEFAULT_LANGUAGE))
+                    default_language=data.get("default_language", DEFAULT_LANGUAGE),
+                    **pricing)
     db.session.add(new_race)
     db.session.commit()
     logger.info("New race created: %s (ID: %s)", new_race.name, new_race.id)
@@ -368,6 +381,12 @@ def update_race(race_id):
                 type: string
               race_greeting:
                 type: string
+              contact_email:
+                type: string
+                description: Shown in the registration email
+              contact_note:
+                type: string
+                description: Extra contact line in the registration email
               start_showing_checkpoints_at:
                 type: string
                 format: date-time
@@ -460,6 +479,9 @@ def update_race(race_id):
         race.description = data.get('description')
     if 'race_greeting' in data:
         race.race_greeting = data.get('race_greeting')
+    for field in ('contact_email', 'contact_note'):
+        if field in data:
+            setattr(race, field, data.get(field) or None)
     for field in RACE_LOCATION_FIELDS:
         if field in data:
             setattr(race, field, data.get(field))
@@ -689,6 +711,8 @@ def create_race_translation(race_id):
                 type: string
               race_greeting:
                 type: string
+              contact_note:
+                type: string
             required:
               - language
               - name
@@ -725,6 +749,7 @@ def create_race_translation(race_id):
         name=validated["name"],
         description=validated.get("description"),
         race_greeting=validated.get("race_greeting"),
+        contact_note=validated.get("contact_note") or None,
         **{field: (validated.get(field) or None) for field in RACE_PLACE_NAME_FIELDS},
     )
     db.session.add(translation)
@@ -769,6 +794,8 @@ def update_race_translation(race_id, language):
                 type: string
               race_greeting:
                 type: string
+              contact_note:
+                type: string
     responses:
       200:
         description: Translation updated
@@ -802,6 +829,9 @@ def update_race_translation(race_id, language):
         translation.description = validated["description"]
     if "race_greeting" in validated:
         translation.race_greeting = validated["race_greeting"]
+    if "contact_note" in validated:
+        # Empty means "use the race's own note".
+        translation.contact_note = validated["contact_note"] or None
     for field in RACE_PLACE_NAME_FIELDS:
         if field in validated:
             # Empty means "use the race's own name".

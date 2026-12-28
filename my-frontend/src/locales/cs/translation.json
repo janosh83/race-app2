@@ -1,6 +1,5 @@
 {
   "nav": {
-    "brand": "Race App",
     "adminBrand": "Race App - Admin",
     "activeRace": "Aktivní závod",
     "map": "Mapa",
@@ -462,12 +461,17 @@
       "translationFieldName": "Název",
       "translationFieldDescription": "Popis",
       "translationFieldRaceGreeting": "Pozdrav závodu",
+      "translationFieldContactNote": "Kontaktní poznámka",
       "translationFieldFinish": "Název cíle",
       "translationFieldBivak": "Název bivaku {{index}}",
       "sectionBasics": "Základní údaje",
       "fieldName": "Název",
       "fieldRaceGreeting": "Pozdrav závodu",
       "raceGreetingHelp": "Zobrazuje se v potvrzovacích e-mailech registrace.",
+      "fieldContactEmail": "Kontaktní e-mail",
+      "contactEmailHelp": "Adresa pro dotazy účastníků, zobrazuje se v potvrzovacích e-mailech registrace. Prázdná znamená podpůrný e-mail nasazení, pokud je nastavený.",
+      "fieldContactNote": "Kontaktní poznámka",
+      "contactNoteHelp": "Volitelný řádek pod kontaktním e-mailem, např. kde se ještě ptát.",
       "fieldDescription": "Popis",
       "sectionSchedule": "Harmonogram",
       "scheduleHelp": "V prvním okně týmy vidí checkpointy, ve druhém mohou zapisovat návštěvy. Druhé okno musí ležet uvnitř prvního.",
@@ -975,5 +979,9 @@
     "add": "Přidat do oblíbených týmu",
     "remove": "Odebrat z oblíbených týmu",
     "saveFailed": "Oblíbený bod se nepodařilo uložit: {{message}}"
+  },
+  "stripeTestMode": {
+    "admin": "Testovací režim Stripe: platby za registrace nejsou skutečné a nestrhávají se žádné peníze.",
+    "public": "Testovací režim: neprobíhá žádná skutečná platba. Zaplaťte testovací kartou Stripe, např. 4242 4242 4242 4242."
   }
 }

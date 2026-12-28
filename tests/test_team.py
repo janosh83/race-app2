@@ -1287,8 +1287,8 @@ def test_retry_registration_payment_creates_pending_attempt(test_client, add_tes
         race.allow_team_registration = False
         race.allow_individual_registration = True
         race.registration_currency = "czk"
-        race.registration_driver_amount_cents = 250
-        race.registration_codriver_amount_cents = 150
+        race.registration_driver_amount_cents = 25000
+        race.registration_codriver_amount_cents = 15000
         db.session.commit()
 
     response = test_client.post(
@@ -1332,8 +1332,8 @@ def test_mark_registration_payment_toggle_updates_aggregate(test_client, add_tes
         race = Race.query.filter_by(id=1).first()
         race.allow_team_registration = False
         race.allow_individual_registration = True
-        race.registration_driver_amount_cents = 250
-        race.registration_codriver_amount_cents = 150
+        race.registration_driver_amount_cents = 25000
+        race.registration_codriver_amount_cents = 15000
         db.session.commit()
 
     response = test_client.post(
@@ -1375,8 +1375,8 @@ def test_mark_registration_payment_requires_user_id_for_driver_role(test_client,
         race = Race.query.filter_by(id=1).first()
         race.allow_team_registration = False
         race.allow_individual_registration = True
-        race.registration_driver_amount_cents = 250
-        race.registration_codriver_amount_cents = 150
+        race.registration_driver_amount_cents = 25000
+        race.registration_codriver_amount_cents = 15000
         db.session.commit()
 
     response = test_client.post(
@@ -1401,8 +1401,8 @@ def test_mark_registration_payment_rejects_same_user_for_driver_and_codriver(tes
         race = Race.query.filter_by(id=1).first()
         race.allow_team_registration = False
         race.allow_individual_registration = True
-        race.registration_driver_amount_cents = 250
-        race.registration_codriver_amount_cents = 150
+        race.registration_driver_amount_cents = 25000
+        race.registration_codriver_amount_cents = 15000
         db.session.commit()
 
     response = test_client.post(
@@ -1459,8 +1459,8 @@ def test_reconcile_registration_payment_confirms_paid_attempt(test_client, add_t
         race = Race.query.filter_by(id=1).first()
         race.allow_team_registration = False
         race.allow_individual_registration = True
-        race.registration_driver_amount_cents = 250
-        race.registration_codriver_amount_cents = 150
+        race.registration_driver_amount_cents = 25000
+        race.registration_codriver_amount_cents = 15000
         db.session.commit()
 
     response = test_client.post(

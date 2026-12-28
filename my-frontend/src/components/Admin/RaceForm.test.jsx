@@ -122,4 +122,19 @@ describe('RaceForm', () => {
     expect(screen.getByLabelText('End logging after registration (hours)')).toHaveValue(1);
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
+
+  it('saves the contact email and note shown in registration emails', async () => {
+    render(<RaceForm race={{ ...race, contact_email: 'old@example.com', contact_note: 'Old note' }} />);
+
+    expect(screen.getByLabelText('Contact email')).toHaveValue('old@example.com');
+    fireEvent.change(screen.getByLabelText('Contact email'), { target: { value: ' crew@example.com ' } });
+    fireEvent.change(screen.getByLabelText('Contact note'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(adminApi.updateRace).toHaveBeenCalled());
+    expect(adminApi.updateRace.mock.calls[0][1]).toEqual(expect.objectContaining({
+      contact_email: 'crew@example.com',
+      contact_note: null,
+    }));
+  });
 });

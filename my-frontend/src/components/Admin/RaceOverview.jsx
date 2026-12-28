@@ -53,7 +53,7 @@ function RaceOverview({ race, translations = [], checkpoints = [], tasks = [] })
   const greeting = translated?.race_greeting ?? race.race_greeting;
   const description = translated?.description || race.description;
 
-  const currency = race.registration_currency || 'eur';
+  const currency = race.registration_currency;
   const money = (cents) => formatMoney(cents, currency, i18n.language);
   const individual = Boolean(race.allow_individual_registration);
   const registrationUrl = race.registration_slug

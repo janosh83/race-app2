@@ -5,6 +5,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTime } from '../../contexts/TimeContext';
 import { findCandidates } from '../../utils/activeRaceUtils';
 import { logoutAndRedirect } from '../../utils/api';
+import { APP_NAME } from '../../utils/brand';
 import { initialsOf, readStoredUser } from '../../utils/currentUser';
 import { logger } from '../../utils/logger';
 import LanguageSwitcher from '../LanguageSwitcher';
@@ -127,7 +128,7 @@ function RaceLayout() {
           ) : (
             <span className="navbar-brand brand-navbar-brand">
               <img src="/logo192.png" alt="" width="28" height="28" className="brand-navbar-logo" />
-              {t('nav.brand')}
+              {APP_NAME}
             </span>
           )}
           <button

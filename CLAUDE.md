@@ -37,8 +37,11 @@ npm run build        # production build → dist/
 ### Local email testing
 
 ```bash
-python -m aiosmtpd -n -l localhost:1025   # SMTP sink in a separate terminal
+mailpit                                    # SMTP on localhost:1025, web inbox at http://localhost:8025
+python -m aiosmtpd -n -l localhost:1025   # fallback: prints raw mail to the terminal
 ```
+
+DevelopmentConfig sends to `localhost:1025` without TLS. Mailpit (installed separately, not a Python dependency) renders HTML emails and checks them for email-client compatibility, so use it to inspect templates in `app/templates/emails/`.
 
 ## Architecture
 
@@ -129,6 +132,8 @@ Root `.env` for backend, `my-frontend/.env` for frontend. See README.md section 
 Key backend vars: `FLASK_CONFIG`, `SECRET_KEY`, `JWT_SECRET_KEY`, `DATABASE_URL`, `CORS_ORIGINS`, `STRIPE_RESTRICTED_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PUBLISHABLE_KEY`.
 
 Key frontend vars: `VITE_API_URL`, `VITE_MAPY_API_KEY`, `VITE_DEBUG_MODE`.
+
+Branding is per deployment, never hardcoded: backend `APP_NAME`, `SUPPORT_EMAIL`, `EMAIL_LOGO_URL` and frontend `VITE_APP_NAME` (`src/utils/brand.js`; `vite.config.mjs` fills the tab title and generates `manifest.json`). Contact details shown to participants belong on the race (`contact_email`, `contact_note`). See README 5.4.
 
 ## Database migrations
 
