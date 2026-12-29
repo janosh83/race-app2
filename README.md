@@ -306,6 +306,7 @@ VITE_API_URL=https://your-backend.onrender.com
 VITE_MAPY_API_KEY=your-mapy-api-key
 VITE_DEBUG_MODE=false
 VITE_APP_NAME=Your Race App
+VITE_SUPPORT_EMAIL=help@yourdomain.com
 ```
 
 `VITE_*` values are built into the JavaScript bundle, so changing them requires a new build.
@@ -326,12 +327,13 @@ Nothing about one organiser is written into the code: each deployment sets its n
 | `SUPPORT_EMAIL` | backend | none | Reply-To of all emails; contact address in registration emails of races without their own |
 | `EMAIL_LOGO_URL` | backend | `<frontend URL>/logo192.png` | logo in the email header; must be a public URL |
 | `VITE_APP_NAME` | frontend | `Race App` | top bar, login screen, browser tab title, web app manifest |
+| `VITE_SUPPORT_EMAIL` | frontend | none | contact on the help page before login and for races without their own; keep equal to `SUPPORT_EMAIL` |
 
 To use your own logo, replace `favicon.ico`, `logo192.png` and `logo512.png` in `my-frontend/public/`. Emails load the logo from the deployed frontend, so locally it only shows while the frontend dev server runs, and many email clients show images only after the reader allows them.
 
 Per race (admin race form, Basics):
 
-- **Contact email**: shown in the registration confirmation as the address for questions, and replies go there; empty uses `SUPPORT_EMAIL`.
+- **Contact email**: shown on the help page and in the registration confirmation as the address for questions, and replies go there; empty uses `SUPPORT_EMAIL`.
 - **Contact note**: an optional extra line under it, such as "You can also ask in the WhatsApp group."; translatable like the race greeting.
 
 When neither is set, the registration email has no contact line.
@@ -375,6 +377,7 @@ Fixed settings are plain attributes in `app/config.py`, not environment variable
 | `VITE_MAPY_API_KEY` | [Mapy.com](https://developer.mapy.com/) API key for map tiles |
 | `VITE_DEBUG_MODE` | `true` enables the debug logger (`src/utils/logger.js`) |
 | `VITE_APP_NAME` | App name, default `Race App`; see [5.4](#54-branding-and-contact-details) |
+| `VITE_SUPPORT_EMAIL` | Contact address on the help page; see [5.4](#54-branding-and-contact-details) |
 
 ### CORS
 

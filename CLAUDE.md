@@ -134,7 +134,7 @@ Key backend vars: `FLASK_CONFIG`, `SECRET_KEY`, `JWT_SECRET_KEY`, `DATABASE_URL`
 
 Key frontend vars: `VITE_API_URL`, `VITE_MAPY_API_KEY`, `VITE_DEBUG_MODE`.
 
-Branding is per deployment, never hardcoded: backend `APP_NAME`, `SUPPORT_EMAIL`, `EMAIL_LOGO_URL` and frontend `VITE_APP_NAME` (`src/utils/brand.js`; `vite.config.mjs` fills the tab title and generates `manifest.json`). Contact details shown to participants belong on the race (`contact_email`, `contact_note`). See README 5.4.
+Branding is per deployment, never hardcoded: backend `APP_NAME`, `SUPPORT_EMAIL`, `EMAIL_LOGO_URL` and frontend `VITE_APP_NAME`, `VITE_SUPPORT_EMAIL` (`src/utils/brand.js`; `vite.config.mjs` fills the tab title and generates `manifest.json`). Contact details shown to participants belong on the race (`contact_email`, `contact_note`). See README 5.4.
 
 ## Database migrations
 

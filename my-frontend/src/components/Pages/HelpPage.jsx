@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
 import { useTime } from '../../contexts/TimeContext';
-import { APP_NAME } from '../../utils/brand';
+import { APP_NAME, SUPPORT_EMAIL } from '../../utils/brand';
 import { isInstalledApp, isIos } from '../../utils/platform';
 import LanguageSwitcher from '../LanguageSwitcher';
 
@@ -34,7 +34,8 @@ function HelpPage() {
 
   // The phone in hand comes first, opened unless the app is installed already.
   const install = isIos() ? ['iphone', 'android'] : ['android', 'iphone'];
-  const { contact_email: email, contact_note: note } = activeRace || {};
+  const email = activeRace?.contact_email || SUPPORT_EMAIL;
+  const note = activeRace?.contact_note;
 
   const handleBack = () => {
     // Opened directly (a link, a reload in a new tab): nothing to go back to.

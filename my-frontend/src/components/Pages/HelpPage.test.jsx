@@ -10,6 +10,8 @@ import InstallHint from '../InstallHint';
 
 import HelpPage from './HelpPage';
 
+const brand = vi.hoisted(() => ({ APP_NAME: 'Race App', SUPPORT_EMAIL: '' }));
+vi.mock('../../utils/brand', () => brand);
 vi.mock('../../contexts/TimeContext', async (importOriginal) => ({ ...(await importOriginal()), useTime: vi.fn() }));
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1';
@@ -44,6 +46,14 @@ test("shows the selected race's contact, or where to find it", () => {
   show(<HelpPage />);
   expect(screen.getByRole('link', { name: 'info@race.test' })).toHaveAttribute('href', 'mailto:info@race.test');
   expect(screen.getByText('Call us')).toBeInTheDocument();
+});
+
+test('without a race contact, shows the address of the deployment', () => {
+  brand.SUPPORT_EMAIL = 'help@app.test';
+  show(<HelpPage />);
+  brand.SUPPORT_EMAIL = '';
+  expect(screen.getByRole('link', { name: 'help@app.test' })).toBeInTheDocument();
+  expect(screen.queryByText(/in your registration email/)).not.toBeInTheDocument();
 });
 
 test('every language has the same help sections, and refers to existing texts', () => {
