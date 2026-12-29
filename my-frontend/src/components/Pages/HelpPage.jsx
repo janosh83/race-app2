@@ -10,7 +10,7 @@ import LanguageSwitcher from '../LanguageSwitcher';
 import '../Layouts/BrandNavbar.css';
 import './HelpPage.css';
 
-const SECTIONS = ['before', 'log', 'offline', 'location', 'login'];
+const SECTIONS = ['before', 'log', 'offline', 'results', 'location', 'login'];
 
 function HelpSection({ id, defaultOpen = false }) {
   const { t } = useTranslation();

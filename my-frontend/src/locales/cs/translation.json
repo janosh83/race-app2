@@ -1058,6 +1058,15 @@
         ],
         "note": "Návštěvy, které dorazí po uzavření logování, se nepřijmou. Bez připojení neuvidíte mapový podklad ani pořadí a nemůžete měnit oblíbené ani mazat už odeslané návštěvy. Dokud něco čeká na odeslání, neodhlašujte se a nemažte data prohlížeče."
       },
+      "results": {
+        "title": "Průběžné výsledky",
+        "steps": [
+          "Otevřete „$t(nav.standings)“. Je k tomu potřeba připojení.",
+          "Váš tým je zvýrazněný a vidíte u něj body za checkpointy a úkoly.",
+          "Pro nejnovější výsledky přepněte na jinou záložku a zpět."
+        ],
+        "note": "Vidíte pořadí všech týmů, ale body jen u svého. Je to záměr: body ostatních týmů jsou skryté, aby závod zůstal napínavý. Pořadí je společné pro všechny kategorie a týmy se stejným počtem bodů se o místo dělí. Návštěva se započítá, až když se odešle, a výsledky se ještě mohou změnit, až pořadatelé návštěvy zkontrolují."
+      },
       "location": {
         "title": "Poloha",
         "steps": [

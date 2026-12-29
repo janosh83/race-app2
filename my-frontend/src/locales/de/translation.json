@@ -1055,6 +1055,15 @@
         ],
         "note": "Besuche, die nach dem Ende der Protokollierung ankommen, werden nicht angenommen. Ohne Verbindung sehen Sie weder den Kartenhintergrund noch die Rangliste und können weder Favoriten ändern noch bereits gesendete Besuche löschen. Melden Sie sich nicht ab und löschen Sie keine Browserdaten, solange etwas auf den Versand wartet."
       },
+      "results": {
+        "title": "Aktuelle Ergebnisse",
+        "steps": [
+          "Öffnen Sie „$t(nav.standings)“. Dafür ist eine Verbindung nötig.",
+          "Ihr Team ist hervorgehoben und Sie sehen seine Punkte für Checkpoints und Aufgaben.",
+          "Für die neuesten Ergebnisse wechseln Sie zu einem anderen Tab und zurück."
+        ],
+        "note": "Sie sehen die Platzierung aller Teams, aber Punkte nur für Ihr eigenes. Das ist Absicht: Die Punkte der anderen Teams sind verborgen, damit das Rennen spannend bleibt. Die Platzierung gilt über alle Kategorien, und Teams mit gleicher Punktzahl teilen sich einen Platz. Ein Besuch zählt erst, wenn er gesendet wurde, und die Ergebnisse können sich noch ändern, wenn die Veranstalter die Besuche prüfen."
+      },
       "location": {
         "title": "Standort",
         "steps": [

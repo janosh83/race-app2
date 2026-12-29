@@ -1055,6 +1055,15 @@
         ],
         "note": "Visits that arrive after logging closes are not accepted. Without a connection you can't see the map background or the standings, change favourites, or delete visits that were already sent. Don't log out and don't delete browser data while something is waiting."
       },
+      "results": {
+        "title": "Current results",
+        "steps": [
+          "Open “$t(nav.standings)”. You need a connection for this.",
+          "Your team is highlighted, with its points for checkpoints and tasks.",
+          "For the latest results, switch to another tab and back."
+        ],
+        "note": "You see the position of every team, but points only for your own. This is intentional: other teams' points are hidden to keep the race exciting. Positions are across all categories, and teams with the same points share a place. A visit counts only once it has been sent, and results may still change when organisers check the visits."
+      },
       "location": {
         "title": "Location",
         "steps": [
