@@ -17,6 +17,8 @@ import { TimeProvider, useTime } from './contexts/TimeContext';
 import { isTokenExpired, refreshAccessToken } from './utils/api';
 import { logger } from './utils/logger';
 
+const SLOW_AUTH_CHECK_MS = 4000;
+
 // Logs once on mount to avoid side effects during render
 const LogOnce = ({ message, data, children }) => {
   useEffect(() => {
@@ -56,6 +58,9 @@ function App() {
       // spurious logouts every time the access token's ~30min lifetime
       // elapsed while the tab regained focus).
       if (token && isExpired) {
+        // On a barely working connection don't keep the user at the loading
+        // screen: open the app with the saved data while the refresh goes on.
+        const slowTimer = setTimeout(() => setIsLoggedIn(prev => prev ?? true), SLOW_AUTH_CHECK_MS);
         try {
           await refreshAccessToken();
           logger.info('ROUTING', 'Auth check complete after silent refresh', { isLoggedIn: true });
@@ -70,6 +75,8 @@ function App() {
           logger.info('ROUTING', 'Silent refresh failed', { sessionInvalid: !!err?.sessionInvalid });
           setIsLoggedIn(loggedIn);
           return;
+        } finally {
+          clearTimeout(slowTimer);
         }
       }
 

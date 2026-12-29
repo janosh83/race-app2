@@ -56,6 +56,10 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      # Opening the app offline needs the service worker of the production build.
+      - run: npm run test:e2e -- offline.spec.js
+        env:
+          E2E_BUILD: '1'
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

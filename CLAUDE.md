@@ -123,6 +123,7 @@ my-frontend/src/
 - i18n via `i18next`; language is detected from browser and stored in user profile
 - Maps use Leaflet with Mapy.com tiles (requires `VITE_MAPY_API_KEY`)
 - Photos are resized client-side before upload; the original EXIF (camera info, GPS) is copied into the resized JPEG with `piexifjs`, with Orientation reset to 1 because the canvas already applies it. The backend reads photo GPS into `CheckpointLog.image_latitude/longitude`
+- Offline mode: visits/tasks go through `submitLog()` (`utils/offlineLogs.js`), which saves them in IndexedDB before sending; never call `raceApi.logVisitWithImage`/`logTaskWithImage` directly from components. The service worker exists only in the production build (`E2E_BUILD=1 npm run test:e2e`). See README 2.1
 - HTML in checkpoint/task descriptions is sanitized with DOMPurify before rendering
 
 ## Environment variables

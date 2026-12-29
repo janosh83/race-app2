@@ -52,6 +52,7 @@ USERS = {
     'multi': [RUNNING_A, RUNNING_B],  # two running races -> must choose
     'checkpoint': [RUNNING_A],
     'task': [RUNNING_A],
+    'offline': [RUNNING_A],
     'expiry': [RUNNING_A],
     'tabs': [RUNNING_A],
     'devices': [RUNNING_A],

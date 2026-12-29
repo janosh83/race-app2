@@ -4,11 +4,12 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { useTime } from '../../contexts/TimeContext';
 import { findCandidates } from '../../utils/activeRaceUtils';
-import { logoutAndRedirect } from '../../utils/api';
 import { APP_NAME } from '../../utils/brand';
 import { initialsOf, readStoredUser } from '../../utils/currentUser';
 import { logger } from '../../utils/logger';
+import { logoutKeepingUnsentLogs } from '../../utils/logout';
 import LanguageSwitcher from '../LanguageSwitcher';
+import OfflineStatus from '../OfflineStatus';
 
 import './BrandNavbar.css';
 import './RaceLayout.css';
@@ -99,7 +100,7 @@ function RaceLayout() {
 
   const handleLogout = () => {
     logger.info('AUTH', 'Logout initiated from RaceLayout');
-    logoutAndRedirect();
+    logoutKeepingUnsentLogs(t);
   };
 
   const navigateTo = (path) => {
@@ -215,6 +216,7 @@ function RaceLayout() {
             </button>
           </div>
         )}
+        <OfflineStatus onResize={measureNav} />
       </nav>
       <div
         className="container mt-4"

@@ -1,5 +1,6 @@
 import { apiFetch, fetchRaw } from '../utils/api';
 import { logger } from '../utils/logger';
+import { loadWithOfflineCopy } from '../utils/offlineContent';
 
 export const raceApi = {
   getRegistrationBySlug: (slug, language) => {
@@ -124,11 +125,11 @@ export const raceApi = {
     });
   },
 
-  // Fetch checkpoints status for a team in a race
+  // Fetch checkpoints status for a team in a race (the saved copy when offline)
   getCheckpointsStatus: (raceId, teamId, language) => {
     const url = `/api/race/${raceId}/checkpoints/${teamId}/status/${language ? `?lang=${language}` : ''}`.replace(/\/$/, '');
     logger.info('RACE', 'Fetching checkpoint status', { raceId, teamId, language });
-    return apiFetch(url).then(result => {
+    return loadWithOfflineCopy({ kind: 'checkpoint', raceId, teamId, language }, () => apiFetch(url)).then(result => {
       logger.success('RACE', 'Checkpoints fetched', { count: result?.length || 0 });
       return result;
     }).catch(err => {
@@ -137,11 +138,11 @@ export const raceApi = {
     });
   },
 
-  // Fetch tasks status for a team in a race
+  // Fetch tasks status for a team in a race (the saved copy when offline)
   getTasksStatus: (raceId, teamId, language) => {
     const url = `/api/race/${raceId}/tasks/${teamId}/status/${language ? `?lang=${language}` : ''}`.replace(/\/$/, '');
     logger.info('RACE', 'Fetching task status', { raceId, teamId, language });
-    return apiFetch(url).then(result => {
+    return loadWithOfflineCopy({ kind: 'task', raceId, teamId, language }, () => apiFetch(url)).then(result => {
       logger.success('RACE', 'Tasks fetched', { count: result?.length || 0 });
       return result;
     }).catch(err => {
@@ -151,12 +152,13 @@ export const raceApi = {
   },
 
   // Log a visit for a checkpoint with optional image (multipart/form-data)
-  logVisitWithImage: async (raceId, formData) => {
+  logVisitWithImage: async (raceId, formData, { signal } = {}) => {
     logger.info('RACE', 'Logging checkpoint visit with image', { raceId });
     try {
       const response = await fetchRaw(`/api/race/${raceId}/checkpoints/log/`, {
         method: 'POST',
-        body: formData
+        body: formData,
+        signal,
         // Don't set Content-Type - browser will set it with boundary for FormData
       });
       if (!response.ok) {
@@ -211,12 +213,13 @@ export const raceApi = {
   },
 
   // Log a task completion with optional image (multipart/form-data)
-  logTaskWithImage: async (raceId, formData) => {
+  logTaskWithImage: async (raceId, formData, { signal } = {}) => {
     logger.info('RACE', 'Logging task with image', { raceId });
     try {
       const response = await fetchRaw(`/api/race/${raceId}/tasks/log/`, {
         method: 'POST',
-        body: formData
+        body: formData,
+        signal,
       });
       if (!response.ok) {
         const errorPayload = await response.json().catch(() => ({}));

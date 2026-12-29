@@ -980,5 +980,21 @@
   "stripeTestMode": {
     "admin": "Stripe-Testmodus: Anmeldezahlungen sind nicht echt, es wird kein Geld abgebucht.",
     "public": "Testmodus: Es wird keine echte Zahlung ausgeführt. Bezahlen Sie mit einer Stripe-Testkarte, z. B. 4242 4242 4242 4242."
+  },
+  "offline": {
+    "waitingToSend": "Wartet auf Versand",
+    "savedInPhone": "Auf dem Handy gespeichert. Wird gesendet, sobald Sie Verbindung haben und die App offen ist.",
+    "beingSent": "Wird gerade gesendet. Bitte gleich noch einmal versuchen.",
+    "needsConnection": "Dafür ist eine Internetverbindung nötig.",
+    "offline": "Keine Verbindung. Besuche und Aufgaben werden auf diesem Handy gespeichert.",
+    "pending": "Noch zu senden: {{count}}.",
+    "sendBefore": "Öffnen Sie die App mit Verbindung vor {{time}}.",
+    "sendNow": "Jetzt senden",
+    "ready": "✓ Checkpoints und Aufgaben sind für die Nutzung ohne Verbindung gespeichert.",
+    "refused": "„{{title}}“ wurde nicht angenommen: {{message}}",
+    "tryAgain": "Erneut versuchen",
+    "discard": "Verwerfen",
+    "confirmDiscard": "„{{title}}“ samt Foto verwerfen? Das lässt sich nicht rückgängig machen.",
+    "confirmLogout": "Noch nicht gesendet: {{count}}. Die Einträge bleiben auf diesem Handy und werden erst nach erneuter Anmeldung hier gesendet. Trotzdem abmelden?"
   }
 }

@@ -6,6 +6,9 @@ import { useTime, formatDate, isContentShown, SHOW_START_RETRIES, SHOW_START_RET
 import { raceApi } from '../services/raceApi';
 import { resizeImageWithExif } from '../utils/image';
 import { logger } from '../utils/logger';
+import { needsConnection } from '../utils/network';
+import { discardLog, submitLog } from '../utils/offlineLogs';
+import { useItemsWithPending } from '../utils/useOfflineLogs';
 
 import FilePickerButton from './FilePickerButton';
 import SafeDescription from './SafeDescription';
@@ -25,10 +28,20 @@ const getTaskUploadErrorMessage = (t, err) => {
   return t('tasks.logFailed', { message: err?.message || t('tasks.unknownError') });
 };
 
+const getStatusTone = ({ completed, pending }) => {
+  if (pending) return 'bg-warning text-dark';
+  return completed ? 'bg-success' : 'bg-secondary';
+};
+
+const getStatusLabel = (t, { completed, pending }) => {
+  if (pending) return t('offline.waitingToSend');
+  return completed ? t('tasks.completed') : t('tasks.notCompleted');
+};
+
 function Tasks({ topOffset = 56 }) {
   const { t } = useTranslation();
   const { activeRace, timeInfo, selectedLanguage } = useTime();
-  const [tasks, setTasks] = useState([]);
+  const [loadedTasks, setTasks] = useState([]);
   const [selectedTask, setSelectedTask] = useState(null);
   const [selectedImage, setSelectedImage] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
@@ -93,6 +106,18 @@ function Tasks({ topOffset = 56 }) {
 
   const loggingAllowed = timeInfo.state === 'LOGGING';
 
+  const tasks = useItemsWithPending({
+    items: loadedTasks,
+    setItems: setTasks,
+    kind: 'task',
+    doneField: 'completed',
+    raceId: activeRaceId,
+    teamId: activeTeamId,
+    reload: () => {
+      raceApi.getTasksStatus(activeRaceId, activeTeamId, selectedLanguage).then(setTasks).catch(() => undefined);
+    },
+  });
+
   const handleImageSelect = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -132,13 +157,19 @@ function Tasks({ topOffset = 56 }) {
     logger.info('RACE', 'Logging task', { taskId: selectedTask.id, hasImage: !!selectedImage });
     setIsUploading(true);
     try {
-      const formData = new FormData();
-      formData.append('task_id', selectedTask.id);
-      formData.append('team_id', activeTeamId);
-      if (selectedImage) {
-        formData.append('image', selectedImage);
+      const outcome = await submitLog({
+        kind: 'task',
+        raceId: activeRaceId,
+        teamId: activeTeamId,
+        itemId: selectedTask.id,
+        title: selectedTask.title,
+        image: selectedImage,
+      });
+      if (outcome === 'saved') {
+        setToast({ message: t('offline.savedInPhone'), type: 'info', duration: 5000 });
+        handleCloseOverlay();
+        return;
       }
-      await raceApi.logTaskWithImage(activeRaceId, formData);
       await refreshTasks();
       logger.success('RACE', 'Task logged successfully', { taskId: selectedTask.id });
       setToast({
@@ -163,6 +194,19 @@ function Tasks({ topOffset = 56 }) {
     if (!selectedTask) return;
     logger.info('RACE', 'Deleting task completion', { taskId: selectedTask.id });
     try {
+      if (selectedTask.pending) {
+        // Not sent yet: just drop it from the phone, unless it's leaving now.
+        const outcome = await discardLog({ kind: 'task', raceId: activeRaceId, teamId: activeTeamId, itemId: selectedTask.id });
+        if (outcome === 'sending') {
+          setToast({ message: t('offline.beingSent'), type: 'warning', duration: 5000 });
+          return;
+        }
+        if (outcome === 'removed') {
+          setToast({ message: t('tasks.deleteSuccess'), type: 'success', duration: 3000 });
+          handleCloseOverlay();
+          return;
+        }
+      }
       await raceApi.deleteTaskCompletion(activeRaceId, { task_id: selectedTask.id, team_id: activeTeamId });
       await refreshTasks();
       logger.success('RACE', 'Task completion deleted', { taskId: selectedTask.id });
@@ -175,7 +219,7 @@ function Tasks({ topOffset = 56 }) {
     } catch (err) {
       logger.error('RACE', 'Failed to delete task completion', err.message);
       setToast({
-        message: t('tasks.deleteFailed', { message: err.message || t('tasks.unknownError') }),
+        message: needsConnection(err) ? t('offline.needsConnection') : t('tasks.deleteFailed', { message: err.message || t('tasks.unknownError') }),
         type: 'error',
         duration: 5000
       });
@@ -324,8 +368,8 @@ function Tasks({ topOffset = 56 }) {
                   <div className="card-body pe-4">
                     <div className="d-flex justify-content-between align-items-start mb-2">
                       <h5 className="card-title mb-0">{task.title}</h5>
-                      <span className={`badge ${task.completed ? 'bg-success' : 'bg-secondary'}`}>
-                        {task.completed ? t('tasks.completed') : t('tasks.notCompleted')}
+                      <span className={`badge ${getStatusTone(task)}`}>
+                        {getStatusLabel(t, task)}
                       </span>
                     </div>
                     {task.description && <SafeDescription html={task.description} className="card-text text-muted small" />}
@@ -363,8 +407,8 @@ function Tasks({ topOffset = 56 }) {
             )}
 
             <div className="mb-3">
-              <span className={`badge ${selectedTask.completed ? 'bg-success' : 'bg-secondary'}`}>
-                {selectedTask.completed ? `✓ ${t('tasks.completed')}` : t('tasks.notCompleted')}
+              <span className={`badge ${getStatusTone(selectedTask)}`}>
+                {selectedTask.completed && !selectedTask.pending ? '✓ ' : ''}{getStatusLabel(t, selectedTask)}
               </span>
               <span className="badge bg-primary ms-2">{t('tasks.points', { count: selectedTask.numOfPoints })}</span>
             </div>
@@ -395,11 +439,13 @@ function Tasks({ topOffset = 56 }) {
               </div>
             )}
 
-            <div className="mb-4">
-              <label className="form-label">{t('tasks.uploadPhoto')}</label>
-              <FilePickerButton accept="image/*" onChange={handleImageSelect} fileName={selectedImage?.name} />
-              <div className="form-text">{t('tasks.imageHelp')}</div>
-            </div>
+            {!selectedTask.pending && (
+              <div className="mb-4">
+                <label className="form-label">{t('tasks.uploadPhoto')}</label>
+                <FilePickerButton accept="image/*" onChange={handleImageSelect} fileName={selectedImage?.name} />
+                <div className="form-text">{t('tasks.imageHelp')}</div>
+              </div>
+            )}
 
             {!loggingAllowed && (
               <div className="alert alert-warning">
@@ -410,13 +456,15 @@ function Tasks({ topOffset = 56 }) {
             )}
 
             <div className="overlay-action-bar">
-              <button
-                className="btn btn-primary btn-lg"
-                onClick={handleLogTask}
-                disabled={!loggingAllowed}
-              >
-                {selectedTask.completed ? t('tasks.reupload') : t('tasks.markCompleted')}
-              </button>
+              {!selectedTask.pending && (
+                <button
+                  className="btn btn-primary btn-lg"
+                  onClick={handleLogTask}
+                  disabled={!loggingAllowed}
+                >
+                  {selectedTask.completed ? t('tasks.reupload') : t('tasks.markCompleted')}
+                </button>
+              )}
               {selectedTask.completed && (
                 <button
                   className="btn btn-outline-danger"

@@ -8,6 +8,12 @@ const BACKEND_PORT = 5055;
 const FRONTEND_PORT = 5175;
 const BACKEND_URL = `http://127.0.0.1:${BACKEND_PORT}`;
 const FRONTEND_URL = `http://127.0.0.1:${FRONTEND_PORT}`;
+// E2E_BUILD=1 tests the production build instead of the dev server. Only the
+// build has the service worker, so only there the app opens offline.
+const FRONTEND_ARGS = `--host 127.0.0.1 --port ${FRONTEND_PORT} --strictPort`;
+const FRONTEND_COMMAND = process.env.E2E_BUILD
+  ? `npx vite build --outDir ../.e2e/dist --emptyOutDir && npx vite preview --outDir ../.e2e/dist ${FRONTEND_ARGS}`
+  : `npx vite ${FRONTEND_ARGS}`;
 const PYTHON = process.env.E2E_PYTHON || 'python';
 
 export default defineConfig({
@@ -33,7 +39,7 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      command: `npx vite --host 127.0.0.1 --port ${FRONTEND_PORT} --strictPort`,
+      command: FRONTEND_COMMAND,
       url: FRONTEND_URL,
       // Shell env wins over my-frontend/.env in Vite.
       env: { VITE_API_URL: BACKEND_URL, VITE_MAPY_API_KEY: 'e2e', VITE_DEBUG_MODE: 'false' },

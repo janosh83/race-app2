@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import process from 'node:process';
 
 import { defineConfig, loadEnv } from 'vite';
@@ -45,10 +48,35 @@ function appBrand(appName) {
   };
 }
 
+// Not needed for running the app offline (hosting configuration etc.).
+const NOT_PRECACHED = /(^|\/)(sw\.js|index\.html|_redirects|static\.json|robots\.txt)$|\.map$/;
+
+// Writes dist/sw.js from src/serviceWorker.js, with the list of built files.
+// The version changes with their content, so a new deploy replaces the copy.
+function offlineApp() {
+  return {
+    name: 'offline-app',
+    apply: 'build',
+    writeBundle({ dir }) {
+      const files = readdirSync(dir, { recursive: true, withFileTypes: true })
+        .filter(entry => entry.isFile())
+        .map(entry => path.relative(dir, path.join(entry.parentPath, entry.name)).replaceAll('\\', '/'))
+        .filter(file => !NOT_PRECACHED.test(file))
+        .sort();
+      const source = readFileSync(path.join(import.meta.dirname, 'src/serviceWorker.js'), 'utf8');
+      const hash = createHash('sha256').update(source);
+      ['index.html', ...files].forEach(file => hash.update(file).update(readFileSync(path.join(dir, file))));
+      writeFileSync(path.join(dir, 'sw.js'), source
+        .replace('self.__APP_FILES__', JSON.stringify(['/', ...files.map(file => `/${encodeURI(file)}`)], null, 2))
+        .replace('self.__APP_VERSION__', JSON.stringify(hash.digest('hex').slice(0, 12))));
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   return {
-    plugins: [react(), appBrand(env.VITE_APP_NAME || DEFAULT_APP_NAME)],
+    plugins: [react(), appBrand(env.VITE_APP_NAME || DEFAULT_APP_NAME), offlineApp()],
     test: {
       globals: true,
       environment: 'jsdom',

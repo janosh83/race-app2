@@ -983,5 +983,21 @@
   "stripeTestMode": {
     "admin": "Testovací režim Stripe: platby za registrace nejsou skutečné a nestrhávají se žádné peníze.",
     "public": "Testovací režim: neprobíhá žádná skutečná platba. Zaplaťte testovací kartou Stripe, např. 4242 4242 4242 4242."
+  },
+  "offline": {
+    "waitingToSend": "Čeká na odeslání",
+    "savedInPhone": "Uloženo v telefonu. Odešle se, až budete mít připojení a otevřenou aplikaci.",
+    "beingSent": "Právě se odesílá. Zkuste to za chvíli znovu.",
+    "needsConnection": "K tomu je potřeba připojení k internetu.",
+    "offline": "Bez připojení. Návštěvy a úkoly se uloží do tohoto telefonu.",
+    "pending": "Čeká na odeslání: {{count}}.",
+    "sendBefore": "Otevřete aplikaci s připojením před {{time}}.",
+    "sendNow": "Odeslat",
+    "ready": "✓ Stanoviště a úkoly jsou uložené pro použití bez připojení.",
+    "refused": "„{{title}}“ nebylo přijato: {{message}}",
+    "tryAgain": "Zkusit znovu",
+    "discard": "Zahodit",
+    "confirmDiscard": "Zahodit „{{title}}“ včetně fotky? Nelze to vrátit.",
+    "confirmLogout": "Zatím neodesláno: {{count}}. Záznamy zůstanou v tomto telefonu a odešlou se, až se tu znovu přihlásíte. Přesto se odhlásit?"
   }
 }

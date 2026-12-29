@@ -3,9 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { Outlet, useNavigate } from 'react-router-dom';
 
 import { adminApi } from '../../services/adminApi';
-import { logoutAndRedirect } from '../../utils/api';
 import { APP_NAME } from '../../utils/brand';
 import { logger } from '../../utils/logger';
+import { logoutKeepingUnsentLogs } from '../../utils/logout';
 import LanguageSwitcher from '../LanguageSwitcher';
 import StripeTestModeBanner from '../StripeTestModeBanner';
 
@@ -49,7 +49,7 @@ function AdminLayout() {
   // Same logout as the race view: also ends the session on the server, so the
   // refresh cookie can't log the next person on this computer back in.
   const handleLogout = () => {
-    logoutAndRedirect();
+    logoutKeepingUnsentLogs(t);
   };
 
   const navigateTo = (path) => {

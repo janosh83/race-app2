@@ -10,6 +10,9 @@ import { getCheckpointReadOnlyMessage } from '../utils/checkpointStatus';
 import { resizeImageWithExif } from '../utils/image';
 import { logger } from '../utils/logger';
 import { copyCoordinatesToClipboard, getNavigationTarget } from '../utils/navigation';
+import { needsConnection } from '../utils/network';
+import { discardLog, submitLog } from '../utils/offlineLogs';
+import { useItemsWithPending } from '../utils/useOfflineLogs';
 
 import CoordinateActions from './CoordinateActions';
 import FavouriteButton from './FavouriteButton';
@@ -18,6 +21,7 @@ import SafeDescription from './SafeDescription';
 import StatusBadge from './StatusBadge';
 import Toast from './Toast';
 
+// These images are also listed in src/serviceWorker.js, for use offline.
 const checkpointShadowUrl = 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png';
 const MARKER_ICON_BASE = 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img';
 const FAVOURITES_ONLY_STORAGE_KEY = 'mapFavouritesOnly';
@@ -146,7 +150,7 @@ function Map({ topOffset = 56, bottomOffset = 0 }) {
   const raceMarkersRef = useRef({});
   const hasAutoCenteredRef = useRef(false);
   const allowAutoCenterRef = useRef(true);
-  const [checkpoints, setCheckpoints] = useState([]);
+  const [loadedCheckpoints, setCheckpoints] = useState([]);
   const [selectedCheckpoint, setSelectedCheckpoint] = useState(null);
   const [selectedRaceMarker, setSelectedRaceMarker] = useState(null);
   const [selectedImage, setSelectedImage] = useState(null);
@@ -194,6 +198,18 @@ function Map({ topOffset = 56, bottomOffset = 0 }) {
   const activeRaceId = activeRace?.race_id ?? activeRace?.id ?? null;
   const activeTeamId = activeRace?.team_id ?? null;
   const showCheckpoints = isContentShown(timeInfo);
+
+  const checkpoints = useItemsWithPending({
+    items: loadedCheckpoints,
+    setItems: setCheckpoints,
+    kind: 'checkpoint',
+    doneField: 'visited',
+    raceId: activeRaceId,
+    teamId: activeTeamId,
+    reload: () => {
+      raceApi.getCheckpointsStatus(activeRaceId, activeTeamId, selectedLanguage).then(setCheckpoints).catch(() => undefined);
+    },
+  });
 
   // Fetch checkpoints when activeRaceId changes (use raceApi proxy)
   useEffect(() => {
@@ -568,19 +584,20 @@ function Map({ topOffset = 56, bottomOffset = 0 }) {
         logger.warn('GEOLOCATION', 'No cached position available yet, location tracking may not have started');
       }
 
-      const formData = new FormData();
-      formData.append('checkpoint_id', selectedCheckpoint.id);
-      formData.append('team_id', activeTeamId);
-      if (selectedImage) {
-        formData.append('image', selectedImage);
+      const outcome = await submitLog({
+        kind: 'checkpoint',
+        raceId: activeRaceId,
+        teamId: activeTeamId,
+        itemId: selectedCheckpoint.id,
+        title: selectedCheckpoint.title,
+        position: userLatitude !== null ? { latitude: userLatitude, longitude: userLongitude } : null,
+        image: selectedImage,
+      });
+      if (outcome === 'saved') {
+        setToast({ message: t('offline.savedInPhone'), type: 'info', duration: 5000 });
+        handleCloseOverlay();
+        return;
       }
-      // Add user position if available
-      if (userLatitude !== null) {
-        formData.append('user_latitude', userLatitude);
-        formData.append('user_longitude', userLongitude);
-      }
-
-      await raceApi.logVisitWithImage(activeRaceId, formData);
       const data = await raceApi.getCheckpointsStatus(activeRaceId, activeTeamId, selectedLanguage);
       logger.success('RACE', 'Checkpoint visit logged successfully');
       setCheckpoints(data);
@@ -608,6 +625,19 @@ function Map({ topOffset = 56, bottomOffset = 0 }) {
     if (!selectedCheckpoint) return;
     logger.info('RACE', 'Deleting checkpoint visit', { checkpointId: selectedCheckpoint.id });
     try {
+      if (selectedCheckpoint.pending) {
+        // Not sent yet: just drop it from the phone, unless it's leaving now.
+        const outcome = await discardLog({ kind: 'checkpoint', raceId: activeRaceId, teamId: activeTeamId, itemId: selectedCheckpoint.id });
+        if (outcome === 'sending') {
+          setToast({ message: t('offline.beingSent'), type: 'warning', duration: 5000 });
+          return;
+        }
+        if (outcome === 'removed') {
+          setToast({ message: t('checkpointsList.deleteSuccess'), type: 'success', duration: 3000 });
+          handleCloseOverlay();
+          return;
+        }
+      }
       await raceApi.deleteVisit(activeRaceId, { checkpoint_id: selectedCheckpoint.id, team_id: activeTeamId });
       const data = await raceApi.getCheckpointsStatus(activeRaceId, activeTeamId, selectedLanguage);
       logger.success('RACE', 'Checkpoint visit deleted successfully');
@@ -616,7 +646,7 @@ function Map({ topOffset = 56, bottomOffset = 0 }) {
     } catch (err) {
       logger.error('RACE', 'Failed to delete checkpoint visit', err.message);
       setToast({
-        message: t('map.visitDeleteFailed', { message: err.message || t('map.unknownError') }),
+        message: needsConnection(err) ? t('offline.needsConnection') : t('map.visitDeleteFailed', { message: err.message || t('map.unknownError') }),
         type: 'error',
         duration: 5000
       });
@@ -654,7 +684,7 @@ function Map({ topOffset = 56, bottomOffset = 0 }) {
 
   const handleFavouriteError = (err) => {
     setToast({
-      message: t('favourites.saveFailed', { message: err?.message || t('map.unknownError') }),
+      message: needsConnection(err) ? t('offline.needsConnection') : t('favourites.saveFailed', { message: err?.message || t('map.unknownError') }),
       type: 'error',
       duration: 5000,
     });
@@ -832,9 +862,13 @@ function Map({ topOffset = 56, bottomOffset = 0 }) {
 
             {isCheckpointSelected && (
               <div className="mb-3">
-                <span className={`badge ${selectedCheckpoint.visited ? 'bg-success' : 'bg-secondary'}`}>
-                  {selectedCheckpoint.visited ? `✓ ${t('map.visited')}` : t('map.notVisited')}
-                </span>
+                {selectedCheckpoint.pending ? (
+                  <span className="badge bg-warning text-dark">{t('offline.waitingToSend')}</span>
+                ) : (
+                  <span className={`badge ${selectedCheckpoint.visited ? 'bg-success' : 'bg-secondary'}`}>
+                    {selectedCheckpoint.visited ? `✓ ${t('map.visited')}` : t('map.notVisited')}
+                  </span>
+                )}
               </div>
             )}
 

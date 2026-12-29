@@ -980,5 +980,21 @@
   "stripeTestMode": {
     "admin": "Stripe test mode: registration payments are not real and no money is charged.",
     "public": "Test mode: no real payment is taken. Pay with a Stripe test card such as 4242 4242 4242 4242."
+  },
+  "offline": {
+    "waitingToSend": "Waiting to send",
+    "savedInPhone": "Saved in your phone. It will be sent when you have a connection and the app is open.",
+    "beingSent": "It is being sent right now. Try again in a moment.",
+    "needsConnection": "This needs an internet connection.",
+    "offline": "No connection. Your visits and tasks will be saved in this phone.",
+    "pending": "Waiting to send: {{count}}.",
+    "sendBefore": "Open the app with a connection before {{time}}.",
+    "sendNow": "Send now",
+    "ready": "✓ Checkpoints and tasks are saved for use without a connection.",
+    "refused": "“{{title}}” was not accepted: {{message}}",
+    "tryAgain": "Try again",
+    "discard": "Discard",
+    "confirmDiscard": "Discard “{{title}}” and its photo? This can't be undone.",
+    "confirmLogout": "Not sent yet: {{count}}. They stay in this phone and are sent only after you log in here again. Log out anyway?"
   }
 }

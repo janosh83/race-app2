@@ -79,6 +79,7 @@ my-frontend/
 - Map of checkpoints, finish and bivouacs with the racer's current location.
 - Logging a checkpoint or task visit with a photo; photos are resized in the browser and keep their EXIF, so the backend can read the photo's GPS position.
 - Live standings.
+- Works without a connection: see [2.1](#21-using-the-app-without-a-connection).
 
 **Public registration and payment**
 - Per-race registration page (`/register/<slug>`) for teams or individuals, with team size limits and categories.
@@ -91,6 +92,16 @@ my-frontend/
 - Registrations list with CSV import; payment attempts and email delivery status overview.
 - Visit review (photos, GPS), results/standings, race statistics, team paths and live positions on a map.
 - User and team management.
+
+### 2.1 Using the app without a connection
+
+- **Before the race:** once checkpoints are shown, opening the app with a connection downloads the checkpoints and tasks of all the racer's current races. During the "shown, but logging not open yet" window a notice confirms that everything is saved.
+- **In the field:** the app opens offline, and visits, task completions and photos are saved in the phone first. They are sent as soon as there is a connection and the app is open; phones don't send them in the background (iOS doesn't support it).
+- **Deadline:** the server checks the logging window when a visit *arrives*, so everything must be sent before logging closes. Later visits are refused; the racer sees the reason. The visit time shown to organisers is the time it arrived.
+- Not available offline: background map tiles, favourites, deleting visits that were already sent, standings.
+- Racers should add the app to the home screen and log in **there**: phones are less likely to delete its data, and on iOS its storage is separate from Safari's.
+
+Code: `src/serviceWorker.js` (the app itself; production build only, `vite.config.mjs` writes `dist/sw.js`), `src/utils/offline*.js` (saved content and unsent logs in IndexedDB), `src/components/OfflineStatus.jsx` (download, sending, notices).
 
 ## 3) Development setup
 
@@ -213,6 +224,8 @@ npm run test:e2e                # end-to-end tests (Playwright)
 ```
 
 `npm run test:e2e` starts its own backend (`scripts/e2e_server.py` on port 5055, with a fresh seeded SQLite database in `.e2e/`) and its own Vite server (port 5175), so your dev servers and `instance/app.db` are not touched. Useful options: `npx playwright test --ui` (interactive), `--headed` (watch the browser), `npx playwright show-trace <trace.zip>` (inspect a failure). Set `E2E_PYTHON` if your Python executable is not `python` (for example a virtualenv path).
+
+By default the end-to-end tests use the Vite dev server, which has no service worker, so the tests that open the app offline are skipped. Set `E2E_BUILD=1` to run everything against the production build.
 
 All suites run on GitHub Actions for pushes to `master`/`develop` and for pull requests (`.github/workflows/tests.yml`).
 

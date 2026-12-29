@@ -8,6 +8,9 @@ import { getCheckpointReadOnlyMessage } from '../utils/checkpointStatus';
 import { resizeImageWithExif } from '../utils/image';
 import { logger } from '../utils/logger';
 import { copyCoordinatesToClipboard, getNavigationTarget } from '../utils/navigation';
+import { needsConnection } from '../utils/network';
+import { discardLog, submitLog } from '../utils/offlineLogs';
+import { useItemsWithPending } from '../utils/useOfflineLogs';
 
 import CoordinateActions from './CoordinateActions';
 import FavouriteButton from './FavouriteButton';
@@ -29,6 +32,16 @@ const getCheckpointUploadErrorMessage = (t, err) => {
   return t('map.visitLogFailed', { message: err?.message || t('map.unknownError') });
 };
 
+const getStatusTone = ({ visited, pending }) => {
+  if (pending) return 'bg-warning text-dark';
+  return visited ? 'bg-success' : 'bg-secondary';
+};
+
+const getStatusLabel = (t, { visited, pending }) => {
+  if (pending) return t('offline.waitingToSend');
+  return visited ? t('map.visited') : t('map.notVisited');
+};
+
 function CheckpointsList({ topOffset = 56 }) {
   const { t } = useTranslation();
 
@@ -40,7 +53,7 @@ function CheckpointsList({ topOffset = 56 }) {
   };
 
   const { activeRace, timeInfo, selectedLanguage } = useTime();
-  const [checkpoints, setCheckpoints] = useState([]);
+  const [loadedCheckpoints, setCheckpoints] = useState([]);
   const [selectedCheckpoint, setSelectedCheckpoint] = useState(null);
   const [selectedImage, setSelectedImage] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
@@ -132,6 +145,18 @@ function CheckpointsList({ topOffset = 56 }) {
 
   const loggingAllowed = timeInfo.state === 'LOGGING';
 
+  const checkpoints = useItemsWithPending({
+    items: loadedCheckpoints,
+    setItems: setCheckpoints,
+    kind: 'checkpoint',
+    doneField: 'visited',
+    raceId: activeRaceId,
+    teamId: activeTeamId,
+    reload: () => {
+      raceApi.getCheckpointsStatus(activeRaceId, activeTeamId, selectedLanguage).then(setCheckpoints).catch(() => undefined);
+    },
+  });
+
   const handleImageSelect = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -171,18 +196,20 @@ function CheckpointsList({ topOffset = 56 }) {
     logger.info('RACE', 'Logging checkpoint from list', { checkpointId: selectedCheckpoint.id, hasImage: !!selectedImage });
     setIsUploading(true);
     try {
-      const formData = new FormData();
-      formData.append('checkpoint_id', selectedCheckpoint.id);
-      formData.append('team_id', activeTeamId);
-      if (userLocationRef.current) {
-        formData.append('user_latitude', userLocationRef.current.latitude);
-        formData.append('user_longitude', userLocationRef.current.longitude);
+      const outcome = await submitLog({
+        kind: 'checkpoint',
+        raceId: activeRaceId,
+        teamId: activeTeamId,
+        itemId: selectedCheckpoint.id,
+        title: selectedCheckpoint.title,
+        position: userLocationRef.current,
+        image: selectedImage,
+      });
+      if (outcome === 'saved') {
+        setToast({ message: t('offline.savedInPhone'), type: 'info', duration: 5000 });
+        handleCloseOverlay();
+        return;
       }
-      if (selectedImage) {
-        formData.append('image', selectedImage);
-      }
-
-      await raceApi.logVisitWithImage(activeRaceId, formData);
       await refreshCheckpoints();
       setToast({
         message: t('map.visitLogged'),
@@ -206,6 +233,19 @@ function CheckpointsList({ topOffset = 56 }) {
     if (!selectedCheckpoint) return;
     logger.info('RACE', 'Deleting checkpoint visit from list', { checkpointId: selectedCheckpoint.id });
     try {
+      if (shownCheckpoint.pending) {
+        // Not sent yet: just drop it from the phone, unless it's leaving now.
+        const outcome = await discardLog({ kind: 'checkpoint', raceId: activeRaceId, teamId: activeTeamId, itemId: shownCheckpoint.id });
+        if (outcome === 'sending') {
+          setToast({ message: t('offline.beingSent'), type: 'warning', duration: 5000 });
+          return;
+        }
+        if (outcome === 'removed') {
+          setToast({ message: t('checkpointsList.deleteSuccess'), type: 'success', duration: 3000 });
+          handleCloseOverlay();
+          return;
+        }
+      }
       await raceApi.deleteVisit(activeRaceId, { checkpoint_id: selectedCheckpoint.id, team_id: activeTeamId });
       await refreshCheckpoints();
       setToast({
@@ -217,7 +257,7 @@ function CheckpointsList({ topOffset = 56 }) {
     } catch (err) {
       logger.error('RACE', 'Failed to delete checkpoint visit from list', err.message);
       setToast({
-        message: t('map.visitDeleteFailed', { message: err.message || t('map.unknownError') }),
+        message: needsConnection(err) ? t('offline.needsConnection') : t('map.visitDeleteFailed', { message: err.message || t('map.unknownError') }),
         type: 'error',
         duration: 5000,
       });
@@ -254,7 +294,7 @@ function CheckpointsList({ topOffset = 56 }) {
 
   const handleFavouriteError = (err) => {
     setToast({
-      message: t('favourites.saveFailed', { message: err?.message || t('map.unknownError') }),
+      message: needsConnection(err) ? t('offline.needsConnection') : t('favourites.saveFailed', { message: err?.message || t('map.unknownError') }),
       type: 'error',
       duration: 5000,
     });
@@ -408,8 +448,8 @@ function CheckpointsList({ topOffset = 56 }) {
                           {checkpoint.title}
                         </h6>
                       </div>
-                      <span className={`badge ${checkpoint.visited ? 'bg-success' : 'bg-secondary'}`}>
-                        {checkpoint.visited ? t('map.visited') : t('map.notVisited')}
+                      <span className={`badge ${getStatusTone(checkpoint)}`}>
+                        {getStatusLabel(t, checkpoint)}
                       </span>
                     </div>
                     <div className="d-flex justify-content-between align-items-center">
@@ -453,8 +493,8 @@ function CheckpointsList({ topOffset = 56 }) {
             </div>
 
             <div className="mb-3">
-              <span className={`badge ${shownCheckpoint.visited ? 'bg-success' : 'bg-secondary'}`}>
-                {shownCheckpoint.visited ? `✓ ${t('map.visited')}` : t('map.notVisited')}
+              <span className={`badge ${getStatusTone(shownCheckpoint)}`}>
+                {shownCheckpoint.visited && !shownCheckpoint.pending ? '✓ ' : ''}{getStatusLabel(t, shownCheckpoint)}
               </span>
               <span className="badge bg-primary ms-2">{t('tasks.points', { count: getCheckpointPoints(shownCheckpoint) })}</span>
             </div>
@@ -499,16 +539,20 @@ function CheckpointsList({ topOffset = 56 }) {
 
             {loggingAllowed ? (
               <>
-                <div className="mb-4">
-                  <label className="form-label">{t('map.attachPhoto')}</label>
-                  <FilePickerButton accept="image/*" onChange={handleImageSelect} fileName={selectedImage?.name} />
-                  <div className="form-text">{t('checkpointsList.imageHelp')}</div>
-                </div>
+                {!shownCheckpoint.pending && (
+                  <div className="mb-4">
+                    <label className="form-label">{t('map.attachPhoto')}</label>
+                    <FilePickerButton accept="image/*" onChange={handleImageSelect} fileName={selectedImage?.name} />
+                    <div className="form-text">{t('checkpointsList.imageHelp')}</div>
+                  </div>
+                )}
 
                 <div className="overlay-action-bar">
-                  <button className="btn btn-primary btn-lg" onClick={handleLogVisit}>
-                    {shownCheckpoint.visited ? t('map.logVisitWithPhoto') : t('map.logVisit')}
-                  </button>
+                  {!shownCheckpoint.pending && (
+                    <button className="btn btn-primary btn-lg" onClick={handleLogVisit}>
+                      {shownCheckpoint.visited ? t('map.logVisitWithPhoto') : t('map.logVisit')}
+                    </button>
+                  )}
                   {shownCheckpoint.visited && (
                     <button className="btn btn-outline-danger" onClick={handleDeleteVisit}>
                       {t('map.deleteVisit')}
