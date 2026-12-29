@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next';
 
 import { LANGUAGE_LABELS } from '../../config/languages';
 import { formatCoordinates } from '../../utils/coordinates';
-import { formatDateRange } from '../../utils/dateRange';
 import { formatMoney } from '../../utils/money';
+import { formatRaceWindow } from '../../utils/raceTimeWindows';
 import LanguageFlagsDisplay from '../LanguageFlagsDisplay';
 
 import CheckpointMap from './CheckpointMap';
@@ -135,13 +135,10 @@ function RaceOverview({ race, translations = [], checkpoints = [], tasks = [] })
               <h3 className="h6 card-title">{t('admin.dashboard.scheduleTitle')}</h3>
               <dl className="admin-overview-fields mb-0">
                 <Field label={t('admin.dashboard.showingCheckpoints')}>
-                  {formatDateRange(
-                    race.start_showing_checkpoints_at ?? race.start_showing_checkpoints,
-                    race.end_showing_checkpoints_at ?? race.end_showing_checkpoints,
-                  )}
+                  {formatRaceWindow(race, 'showing', t, i18n.language)}
                 </Field>
                 <Field label={t('admin.dashboard.loggingWindow')}>
-                  {formatDateRange(race.start_logging_at ?? race.start_logging, race.end_logging_at ?? race.end_logging)}
+                  {formatRaceWindow(race, 'logging', t, i18n.language)}
                 </Field>
               </dl>
             </div>

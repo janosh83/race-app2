@@ -41,6 +41,28 @@ describe('RaceOverview', () => {
     expect(screen.getByText('map with 1 checkpoints and 1 places')).toBeInTheDocument();
   });
 
+  it('shows windows relative to registration for a registration-shifted race', () => {
+    const day = 24 * 3600;
+    render(
+      <RaceOverview
+        race={{
+          ...race,
+          time_constraint_mode: 'registration_shift',
+          start_showing_checkpoints_at: '2020-01-01T10:00:00Z',
+          end_showing_checkpoints_at: '2020-01-02T10:00:00Z',
+          start_showing_offset_seconds: 0,
+          end_showing_offset_seconds: 33 * day,
+          start_logging_offset_seconds: 30 * day,
+          end_logging_offset_seconds: 32 * day + 12 * 3600,
+        }}
+      />,
+    );
+
+    expect(screen.getByText('0 hr – 33 days after registration')).toBeInTheDocument();
+    expect(screen.getByText('30 days – 32 days 12 hr after registration')).toBeInTheDocument();
+    expect(screen.queryByText(/2020/)).not.toBeInTheDocument();
+  });
+
   it('shows driver and codriver prices for individual registration', () => {
     render(<RaceOverview race={{ ...race, allow_team_registration: false, allow_individual_registration: true }} />);
 

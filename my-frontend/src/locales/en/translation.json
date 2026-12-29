@@ -36,6 +36,7 @@
       "LOGGING": "Logging open",
       "POST_LOG_SHOW": "Checkpoints visible after logging",
       "AFTER_SHOW": "Checkpoint display finished",
+      "PER_REGISTRATION": "Set per team",
       "UNKNOWN": "Schedule unavailable"
     },
     "selectedRaceScopeNote": "Map, checkpoints, tasks, and results are shown for the selected race.",
@@ -397,6 +398,9 @@
       "positionTooltip": "{{team}} — {{member}}, {{time}} (±{{accuracy}} m)",
       "lastPositionTooltip": "Last known position of {{team}} — {{member}}, {{time}} (±{{accuracy}} m)",
       "trailHint": "Dotted lines are GPS trails built from positions sent by all team members while the race logging window is open, merged with checkpoint visits in time order. Positions are only sent while the app is open, so trails have gaps. The large dot is the last known position."
+    },
+    "timeWindow": {
+      "afterRegistration": "{{time}} after registration"
     },
     "raceList": {
       "title": "Races",

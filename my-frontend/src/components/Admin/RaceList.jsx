@@ -1,23 +1,24 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { timeStateForRace } from '../../contexts/TimeContext';
-import { formatDateRange } from '../../utils/dateRange';
 import { getPhasePresentation } from '../../utils/racePhase';
+import { adminRacePhase, formatRaceWindow, hasPerTeamWindows } from '../../utils/raceTimeWindows';
 
 const endOfLogging = (race) => {
+  if (hasPerTeamWindows(race)) return Infinity;
   const value = race.end_logging_at ?? race.end_logging;
   const ms = value ? new Date(value).getTime() : NaN;
   return Number.isFinite(ms) ? ms : null;
 };
 
-// Races by the end of logging, latest first; races without it go last.
+// Races by the end of logging, latest first; races without it go last. Races
+// timed from each team's registration have no common end and go first.
 export function sortRacesForAdmin(races, now = Date.now()) {
   return races
-    .map(race => ({ race, state: timeStateForRace(now, race).state, end: endOfLogging(race) }))
+    .map(race => ({ race, state: adminRacePhase(race, now), end: endOfLogging(race) }))
     .sort((a, b) => {
       if (a.end === null || b.end === null) return (a.end === null) - (b.end === null);
-      return b.end - a.end || a.race.id - b.race.id;
+      return (a.end === b.end ? 0 : b.end - a.end) || a.race.id - b.race.id;
     });
 }
 
@@ -25,15 +26,12 @@ export function sortRacesForAdmin(races, now = Date.now()) {
 // row opens the race. Narrower screens drop columns: on phones the status
 // and logging window fold under the name.
 export default function RaceList({ races, onSelect, onNew }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const now = Date.now();
   const rows = sortRacesForAdmin(races, now);
 
-  const showingRange = (r) => formatDateRange(
-    r.start_showing_checkpoints_at ?? r.start_showing_checkpoints,
-    r.end_showing_checkpoints_at ?? r.end_showing_checkpoints,
-  );
-  const loggingRange = (r) => formatDateRange(r.start_logging_at ?? r.start_logging, r.end_logging_at ?? r.end_logging);
+  const showingRange = (r) => formatRaceWindow(r, 'showing', t, i18n.language);
+  const loggingRange = (r) => formatRaceWindow(r, 'logging', t, i18n.language);
 
   return (
     <div>

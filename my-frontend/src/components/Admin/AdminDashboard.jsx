@@ -3,10 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 
 import { DEFAULT_LANGUAGE } from '../../config/languages';
-import { timeStateForRace } from '../../contexts/TimeContext';
 import { adminApi } from '../../services/adminApi';
 import { logger } from '../../utils/logger';
 import { getPhasePresentation } from '../../utils/racePhase';
+import { adminRacePhase } from '../../utils/raceTimeWindows';
 
 import './AdminDashboard.css';
 import CategoryForm from './CategoryForm';
@@ -195,7 +195,7 @@ function AdminDashboard() {
     );
   }
 
-  const phase = getPhasePresentation(t, timeStateForRace(Date.now(), selected).state);
+  const phase = getPhasePresentation(t, adminRacePhase(selected));
 
   const visitingIndex = teamOrder.findIndex(row => row.id === visitingTeam);
   const visitingRow = visitingIndex >= 0 ? teamOrder[visitingIndex] : null;
