@@ -174,6 +174,8 @@
     "progress": "Navštíveno {{visited}} z {{total}}"
   },
   "results": {
+    "outOfCompetition": "Mimo soutěž",
+    "outOfCompetitionNote": "Týmy označené „Mimo soutěž“ byly diskvalifikovány. Ve výsledcích zůstávají na svém místě, ale nemohou vyhrát.",
     "title": "Výsledky závodu",
     "loading": "Načítám výsledky...",
     "noActiveRace": "Nebyl nalezen aktivní závod.",
@@ -1065,7 +1067,7 @@
           "Váš tým je zvýrazněný a vidíte u něj body za checkpointy a úkoly.",
           "Pro nejnovější výsledky přepněte na jinou záložku a zpět."
         ],
-        "note": "Vidíte pořadí všech týmů, ale body jen u svého. Je to záměr: body ostatních týmů jsou skryté, aby závod zůstal napínavý. Pořadí je společné pro všechny kategorie a týmy se stejným počtem bodů se o místo dělí. Návštěva se započítá, až když se odešle, a výsledky se ještě mohou změnit, až pořadatelé návštěvy zkontrolují."
+        "note": "Vidíte pořadí všech týmů, ale body jen u svého. Je to záměr: body ostatních týmů jsou skryté, aby závod zůstal napínavý. Pořadí je společné pro všechny kategorie a týmy se stejným počtem bodů se o místo dělí. Návštěva se započítá, až když se odešle, a výsledky se ještě mohou změnit, až pořadatelé návštěvy zkontrolují. $t(results.outOfCompetitionNote)"
       },
       "location": {
         "title": "Poloha",

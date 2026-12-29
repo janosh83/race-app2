@@ -7,3 +7,9 @@
 .table > tbody > tr.standings-own-team > td:first-child {
   box-shadow: inset 4px 0 0 var(--brand-accent);
 }
+
+/* Disqualified: keeps its place, but can't win. */
+.standings-out-of-competition {
+  --bs-table-bg: var(--bs-secondary-bg);
+  --bs-table-color: var(--bs-secondary-color);
+}

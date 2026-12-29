@@ -214,6 +214,25 @@ describe('Standings Component', () => {
     });
   });
 
+  test('a disqualified team keeps its place but is marked as out of competition', async () => {
+    localStorage.setItem('activeRace', JSON.stringify({ race_id: 1, team_id: 10 }));
+    raceApi.getResults.mockResolvedValue([
+      { team_id: 20, team: 'Out Team', position_from: 1, position_to: 1, disqualified: true },
+      { team_id: 10, team: 'My Team', position_from: 2, position_to: 2, disqualified: false, total_points: 4 },
+    ]);
+
+    render(<Standings />);
+
+    const outRow = await screen.findByRole('row', { name: /Out Team/ });
+    expect(outRow).toHaveTextContent(/^1\./);
+    expect(outRow).toHaveClass('standings-out-of-competition');
+    expect(within(outRow).getByText('Out of competition')).toBeInTheDocument();
+    const ownRow = screen.getByRole('row', { name: /My Team/ });
+    expect(ownRow).toHaveTextContent(/^2\./);
+    expect(ownRow).not.toHaveClass('standings-out-of-competition');
+    expect(screen.getByText(/They keep their place in the results/)).toBeInTheDocument();
+  });
+
   describe('Error handling', () => {
     test('displays error message when API call fails', async () => {
       localStorage.setItem('activeRace', JSON.stringify({ race_id: 1 }));

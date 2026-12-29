@@ -173,6 +173,8 @@
     "progress": "{{visited}} of {{total}} visited"
   },
   "results": {
+    "outOfCompetition": "Out of competition",
+    "outOfCompetitionNote": "Teams marked “Out of competition” were disqualified. They keep their place in the results, but can't win.",
     "title": "Race Results",
     "loading": "Loading results...",
     "noActiveRace": "No active race found.",
@@ -1062,7 +1064,7 @@
           "Your team is highlighted, with its points for checkpoints and tasks.",
           "For the latest results, switch to another tab and back."
         ],
-        "note": "You see the position of every team, but points only for your own. This is intentional: other teams' points are hidden to keep the race exciting. Positions are across all categories, and teams with the same points share a place. A visit counts only once it has been sent, and results may still change when organisers check the visits."
+        "note": "You see the position of every team, but points only for your own. This is intentional: other teams' points are hidden to keep the race exciting. Positions are across all categories, and teams with the same points share a place. A visit counts only once it has been sent, and results may still change when organisers check the visits. $t(results.outOfCompetitionNote)"
       },
       "location": {
         "title": "Location",

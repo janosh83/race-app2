@@ -97,7 +97,10 @@ function Standings() {
               {rankedResults.map((result, index) => (
                 <tr
                   key={index}
-                  className={isOwnTeam(result) ? 'standings-own-team' : ''}
+                  className={[
+                    isOwnTeam(result) && 'standings-own-team',
+                    result.disqualified && 'standings-out-of-competition',
+                  ].filter(Boolean).join(' ')}
                   aria-current={isOwnTeam(result) ? 'true' : undefined}
                 >
                   <td style={{ fontWeight: 600 }}>{result.positionLabel}</td>
@@ -105,6 +108,9 @@ function Standings() {
                     {result.team}
                     {isOwnTeam(result) && (
                       <span className="badge rounded-pill bg-primary ms-2">{t('results.yourTeam')}</span>
+                    )}
+                    {result.disqualified && (
+                      <span className="badge rounded-pill bg-secondary ms-2">{t('results.outOfCompetition')}</span>
                     )}
                   </td>
                   <td>{result.category}</td>
@@ -115,6 +121,9 @@ function Standings() {
               ))}
             </tbody>
           </table>
+          {rankedResults.some(result => result.disqualified) && (
+            <p className="text-muted small">{t('results.outOfCompetitionNote')}</p>
+          )}
         </div>
       )}
     </div>
