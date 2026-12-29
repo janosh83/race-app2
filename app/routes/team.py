@@ -1,6 +1,6 @@
 import logging
 import secrets
-from datetime import datetime, timedelta
+from datetime import datetime
 from flask import Blueprint, jsonify, request
 from marshmallow import ValidationError
 from sqlalchemy.orm import joinedload, selectinload
@@ -20,16 +20,15 @@ from app.schemas import (
   TeamSignUpSchema,
   TeamUpdateSchema,
 )
-from app.services.email_service import EmailService, generate_reset_token
-from app.services.email_tracking_service import add_registration_email_log, normalize_email_send_result
+from app.services.registration_email_service import (
+    CONFIRMATION,
+    all_members_confirmed,
+    members_without_confirmation,
+    queue_confirmation,
+    send_confirmation,
+)
 from app.utils import (
-    utc_now,
   registration_mode as _registration_mode,
-  resolve_language as _resolve_language,
-  resolve_race_category_name as _resolve_race_category_name,
-  resolve_race_greeting as _resolve_race_greeting,
-  resolve_race_contact_note as _resolve_race_contact_note,
-  resolve_race_name as _resolve_race_name,
   get_registration_time_windows,
   stamp_registration_time_windows,
 )
@@ -37,22 +36,6 @@ from app.utils import (
 logger = logging.getLogger(__name__)
 
 team_bp = Blueprint("team", __name__)
-
-
-def _registration_members_all_sent(registration):
-    if not registration or not registration.team or not registration.team.members:
-        return False
-
-    for member in registration.team.members:
-        has_sent_log = RegistrationEmailLog.query.filter_by(
-            registration_id=registration.id,
-            user_id=member.id,
-            template_type='registration_confirmation',
-            status='sent',
-        ).first()
-        if not has_sent_log:
-            return False
-    return True
 
 
 def _retry_single_registration_email_log(failed_log, race):
@@ -65,43 +48,12 @@ def _retry_single_registration_email_log(failed_log, race):
         return {'status': 'skipped', 'reason': 'missing_member'}
 
     category = RaceCategory.query.filter_by(id=registration.race_category_id).first()
-    try:
-        reset_token = generate_reset_token()
-        member.set_reset_token(reset_token, utc_now() + timedelta(days=7))
-        email_language = _resolve_language(race, member)
-        send_result = EmailService.send_registration_confirmation_email(
-            user_email=member.email,
-            user_name=member.name or member.email,
-            race_name=_resolve_race_name(race, email_language),
-            team_name=registration.team.name,
-            race_category=_resolve_race_category_name(category, race, email_language),
-            reset_token=reset_token,
-            language=email_language,
-            race_greeting=_resolve_race_greeting(race, email_language),
-            contact_email=race.contact_email,
-            contact_note=_resolve_race_contact_note(race, email_language),
-            return_result=True,
-        )
-    except (OSError, ValueError, TypeError) as exc:
-        send_result = {
-            'success': False,
-            'error': str(exc),
-            'provider': 'smtp',
-            'provider_message_id': None,
-        }
-
-    add_registration_email_log(
-        registration,
-        member.id if member else None,
-        member.email if member else '',
-        'registration_confirmation',
-        send_result,
-    )
-
-    normalized = normalize_email_send_result(send_result)
-    registration.email_sent = _registration_members_all_sent(registration)
+    queued = queue_confirmation(registration, member)
+    db.session.commit()
+    success = send_confirmation(queued, registration, race, category)
+    registration.email_sent = all_members_confirmed(registration)
     return {
-        'status': 'sent' if normalized['success'] else 'failed',
+        'status': 'sent' if success else 'failed',
         'registration': registration,
     }
 
@@ -923,64 +875,23 @@ def send_registration_emails(race_id):
             continue
 
         race_category = category_by_id.get(registration.race_category_id)
-        members = list(team.members or [])
+        # Skip members who already have their email: another one would replace
+        # the password link they got.
+        confirmations = [
+            queue_confirmation(registration, member)
+            for member in members_without_confirmation(registration)
+        ]
+        db.session.commit()
 
-        registration_success = True
-        for member in members:
-            try:
-                # Generate password reset token for user
-                reset_token = generate_reset_token()
-                member.set_reset_token(reset_token, utc_now() + timedelta(days=7))
-                email_language = _resolve_language(race, member)
-
-                send_result = EmailService.send_registration_confirmation_email(
-                    user_email=member.email,
-                    user_name=member.name or member.email,
-                    race_name=_resolve_race_name(race, email_language),
-                    team_name=team.name,
-                    race_category=_resolve_race_category_name(race_category, race, email_language),
-                    reset_token=reset_token,
-                    language=email_language,
-                    race_greeting=_resolve_race_greeting(race, email_language),
-                    contact_email=race.contact_email,
-                    contact_note=_resolve_race_contact_note(race, email_language),
-                    return_result=True,
-                )
-                add_registration_email_log(
-                    registration,
-                    member.id if member else None,
-                    member.email if member else "",
-                    "registration_confirmation",
-                    send_result,
-                )
-                if normalize_email_send_result(send_result)["success"]:
-                    sent_count += 1
-                else:
-                    failed_count += 1
-                    registration_success = False
-                    logger.error("Failed to send registration email to %s for team %s", member.email, team.id)
-            except (OSError, ValueError, TypeError) as e:
+        for queued in confirmations:
+            if send_confirmation(queued, registration, race, race_category):
+                sent_count += 1
+            else:
                 failed_count += 1
-                registration_success = False
-                add_registration_email_log(
-                    registration,
-                    member.id if member else None,
-                    member.email if member else "",
-                    "registration_confirmation",
-                    {
-                        "success": False,
-                        "error": str(e),
-                        "provider": "smtp",
-                        "provider_message_id": None,
-                    },
-                )
-                logger.error("Exception sending registration email to %s: %s", member.email, e)
-
-        # Mark registration as email sent only if all team members received email
-        if registration_success and len(members) > 0:
-            registration.email_sent = True
+                logger.error("Failed to send registration email to %s for team %s", queued.member.email, team.id)
 
         # Persist progress per registration to avoid losing all progress on long batches.
+        registration.email_sent = all_members_confirmed(registration)
         db.session.commit()
 
     logger.info("Registration emails completed for race %s - sent: %s, failed: %s", race_id, sent_count, failed_count)
@@ -1178,12 +1089,18 @@ def retry_failed_registration_emails(race_id):
 
     limit = payload['limit']
 
+    # Only each member's latest email: an older failure may have been retried since.
+    latest_log_ids = (
+        db.select(db.func.max(RegistrationEmailLog.id))
+        .where(RegistrationEmailLog.template_type == CONFIRMATION)
+        .group_by(RegistrationEmailLog.registration_id, RegistrationEmailLog.user_id)
+    )
     failed_logs = (
         RegistrationEmailLog.query
         .join(Registration, RegistrationEmailLog.registration_id == Registration.id)
         .filter(
             Registration.race_id == race_id,
-            RegistrationEmailLog.template_type == 'registration_confirmation',
+            RegistrationEmailLog.id.in_(latest_log_ids),
             RegistrationEmailLog.status == 'failed',
         )
         .order_by(RegistrationEmailLog.last_attempted_at.asc(), RegistrationEmailLog.id.asc())

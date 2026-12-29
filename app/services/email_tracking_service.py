@@ -1,9 +1,13 @@
+import logging
+import uuid
 from datetime import datetime, timezone
 
 from app import db
 from app.models import RegistrationEmailLog
 from app.utils import to_naive_utc, utc_now
 
+
+logger = logging.getLogger(__name__)
 
 # Custom header set on every email; Brevo repeats it in webhook events.
 TRACKING_HEADER = 'X-Mailin-custom'
@@ -13,10 +17,16 @@ STATUS_PRECEDENCE = {
     'sent': 1,
     'delivered': 2,
     'opened': 3,
-    'failed': 3,
+    # Our own SMTP error. Any Brevo event proves the email got through anyway.
+    'failed': 0,
     'bounced': 4,
     'blocked': 4,
 }
+
+
+# Mail servers retry after a soft bounce, so unlike a hard one it isn't final.
+SOFT_BOUNCE = 'soft_bounce'
+SOFT_BOUNCE_PRECEDENCE = 1.5
 
 
 def normalize_email_send_result(result):
@@ -35,35 +45,58 @@ def normalize_email_send_result(result):
     }
 
 
-def add_registration_email_log(registration, user_id, email_address, template_type, send_result):
-    normalized = normalize_email_send_result(send_result)
+def queue_registration_email(registration, user_id, email_address, template_type):
+    """Add a 'pending' log row. Commit it before calling send_queued_email()."""
     normalized_email = (email_address or '').strip().lower()
+    previous_attempts = RegistrationEmailLog.query.filter_by(
+        registration_id=registration.id,
+        user_id=user_id,
+        email_address=normalized_email,
+        template_type=template_type,
+    ).count()
 
-    attempt_count = (
-        RegistrationEmailLog.query.filter_by(
-            registration_id=registration.id,
-            user_id=user_id,
-            email_address=normalized_email,
-            template_type=template_type,
-        ).count() + 1
+    log = RegistrationEmailLog(
+        registration_id=registration.id,
+        user_id=user_id,
+        email_address=normalized_email,
+        template_type=template_type,
+        provider='smtp',
+        provider_message_id=uuid.uuid4().hex,
+        status='pending',
+        attempt_count=previous_attempts + 1,
+        last_attempted_at=utc_now(),
     )
+    db.session.add(log)
+    return log
+
+
+def send_queued_email(log, send):
+    """Call send(tracking_id) for a committed log row and commit the result.
+
+    Never raises for a failed send, so one bad email can't stop the others.
+    Returns True when the mail server accepted the email.
+    """
+    log_id = log.id
+    try:
+        result = normalize_email_send_result(send(log.provider_message_id))
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        logger.exception('Sending email for log %s failed', log_id)
+        db.session.rollback()
+        result = normalize_email_send_result({'success': False, 'error': str(exc)})
+
     now = utc_now()
-
-    db.session.add(
-        RegistrationEmailLog(
-            registration_id=registration.id,
-            user_id=user_id,
-            email_address=normalized_email,
-            template_type=template_type,
-            provider=normalized['provider'],
-            provider_message_id=normalized['provider_message_id'],
-            status='sent' if normalized['success'] else 'failed',
-            error_message=normalized['error'],
-            attempt_count=attempt_count,
-            last_attempted_at=now,
-            delivered_at=now if normalized['success'] else None,
-        )
+    # Only while still pending: a Brevo event may have been faster than us.
+    RegistrationEmailLog.query.filter_by(id=log_id, status='pending').update(
+        {
+            'status': 'sent' if result['success'] else 'failed',
+            'error_message': result['error'],
+            'last_attempted_at': now,
+            'delivered_at': now if result['success'] else None,
+        },
+        synchronize_session=False,
     )
+    db.session.commit()
+    return result['success']
 
 
 def map_brevo_event_to_status(event_type):
@@ -81,24 +114,30 @@ def map_brevo_event_to_status(event_type):
     return None
 
 
-def _parse_provider_time(raw_value):
-    if raw_value is None:
-        return None
+def _event_time(event):
+    """When a Brevo event happened, as naive UTC.
 
-    if isinstance(raw_value, (int, float)):
-        return datetime.fromtimestamp(raw_value, timezone.utc).replace(tzinfo=None)
-
-    value = str(raw_value).strip()
-    if not value:
-        return None
-
-    if value.endswith('Z'):
-        value = value[:-1] + '+00:00'
+    ts_event and ts are Unix timestamps. Brevo's 'date' is Central European
+    time without saying so, so it is only used when it carries an offset.
+    """
+    for key in ('ts_event', 'ts'):
+        try:
+            return datetime.fromtimestamp(float(event[key]), timezone.utc).replace(tzinfo=None)
+        except (KeyError, TypeError, ValueError, OverflowError, OSError):
+            continue
 
     try:
-        return to_naive_utc(datetime.fromisoformat(value))
+        value = datetime.fromisoformat(str(event.get('date')).replace('Z', '+00:00'))
     except ValueError:
-        return None
+        return utc_now()
+    return to_naive_utc(value) if value.tzinfo else utc_now()
+
+
+def _log_precedence(log):
+    last_event = log.provider_event_payload or {}
+    if log.status == 'bounced' and last_event.get('event') == SOFT_BOUNCE:
+        return SOFT_BOUNCE_PRECEDENCE
+    return STATUS_PRECEDENCE.get((log.status or 'pending').lower(), 0)
 
 
 def apply_brevo_event(event):
@@ -124,17 +163,19 @@ def apply_brevo_event(event):
     if not logs:
         return {'updated': 0, 'skipped': 1, 'reason': 'log_not_found'}
 
-    occurred_at = _parse_provider_time((event or {}).get('date') or (event or {}).get('ts')) or utc_now()
+    occurred_at = _event_time(event)
+    is_soft_bounce = str(event_type).strip().lower() == SOFT_BOUNCE
+    precedence = SOFT_BOUNCE_PRECEDENCE if is_soft_bounce else STATUS_PRECEDENCE[mapped_status]
     updated = 0
     for log in logs:
-        current_status = (log.status or 'pending').lower()
-        if STATUS_PRECEDENCE.get(mapped_status, 0) < STATUS_PRECEDENCE.get(current_status, 0):
+        if precedence < _log_precedence(log):
             continue
 
         log.status = mapped_status
         log.provider = 'brevo'
         log.provider_event_payload = event
-        log.last_attempted_at = occurred_at
+        if mapped_status in ('sent', 'delivered', 'opened'):
+            log.error_message = None
         if mapped_status == 'delivered':
             log.delivered_at = occurred_at
         elif mapped_status == 'opened':
@@ -147,4 +188,6 @@ def apply_brevo_event(event):
             log.error_message = (event or {}).get('reason') or (event or {}).get('description') or log.error_message
         updated += 1
 
+    if not updated:
+        return {'updated': 0, 'skipped': 1, 'reason': 'older_than_current_status'}
     return {'updated': updated, 'skipped': 0, 'reason': None}

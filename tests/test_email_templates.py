@@ -1,5 +1,6 @@
 """Render the registration emails in every language and check what they show."""
 from datetime import datetime
+from email import message_from_bytes, policy
 
 import pytest
 
@@ -13,7 +14,7 @@ def sent(test_app, monkeypatch):
     """Capture emails instead of sending them."""
     messages = []
 
-    def fake_send(subject, recipient, body_text, body_html=None):
+    def fake_send(subject, recipient, body_text, body_html=None, tracking_id=None, reply_to=None):
         messages.append({'subject': subject, 'recipient': recipient, 'html': body_html})
         return {'success': True, 'error': None, 'provider': 'smtp', 'provider_message_id': None}
 
@@ -198,3 +199,46 @@ def test_format_datetime_utc():
     assert format_datetime_utc(value, 'cs') == '4. 3. 2026 17:30 UTC'
     assert format_datetime_utc(value, 'de') == '04.03.2026, 17:30 UTC'
     assert format_datetime_utc(None, 'en') is None
+
+
+@pytest.fixture
+def headers(test_app, monkeypatch):
+    """Headers of sent emails, as a mail client reads them."""
+    parsed = []
+    monkeypatch.setattr(
+        'app.services.email_service.mail.send',
+        lambda message: parsed.append(message_from_bytes(message.as_bytes(), policy=policy.default)),
+    )
+    test_app.config.update(APP_NAME='Race App', SUPPORT_EMAIL='', MAIL_DEFAULT_SENDER='noreply@example.com')
+    with test_app.app_context():
+        yield parsed
+
+
+@pytest.mark.parametrize('app_name, sender, expected_name', [
+    ('Trail Club', 'noreply@example.com', 'Trail Club'),
+    ('Jarní jízda, z.s.', 'noreply@example.com', 'Jarní jízda, z.s.'),
+    ('Žluťoučký kůň, závod Říčany', 'noreply@example.com', 'Žluťoučký kůň, závod Říčany'),
+    ('Trail Club', 'Organisers <noreply@example.com>', 'Organisers'),
+])
+def test_sender_name(test_app, headers, app_name, sender, expected_name):
+    test_app.config.update(APP_NAME=app_name, MAIL_DEFAULT_SENDER=sender)
+    assert EmailService.send_password_reset_email('user@example.com', 'tok')
+    address = headers[0]['From'].addresses[0]
+    assert (address.display_name, address.addr_spec) == (expected_name, 'noreply@example.com')
+
+
+@pytest.mark.parametrize('support, race_contact, expected', [
+    ('help@example.com', 'crew@example.com', 'crew@example.com'),
+    ('help@example.com', None, 'help@example.com'),
+    ('', None, None),
+])
+def test_reply_to_of_registration_email(test_app, headers, support, race_contact, expected):
+    test_app.config['SUPPORT_EMAIL'] = support
+    assert _send_confirmation('en', contact_email=race_contact)
+    assert headers[0]['Reply-To'] == expected
+
+
+def test_reply_to_of_other_emails_is_the_support_address(test_app, headers):
+    test_app.config['SUPPORT_EMAIL'] = 'help@example.com'
+    EmailService.send_password_reset_email('user@example.com', 'tok')
+    assert headers[0]['Reply-To'] == 'help@example.com'

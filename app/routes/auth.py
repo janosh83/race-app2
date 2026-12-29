@@ -537,8 +537,11 @@ def request_password_reset():
         db.session.commit()
 
         # Send email with user's preferred language
-        EmailService.send_password_reset_email(user.email, reset_token, language=user.preferred_language)
-        logger.info("Password reset email sent to user: %s (ID: %s, language: %s)", user.email, user.id, user.preferred_language)
+        if EmailService.send_password_reset_email(user.email, reset_token, language=user.preferred_language):
+            logger.info("Password reset email sent to user: %s (ID: %s, language: %s)", user.email, user.id, user.preferred_language)
+        else:
+            # The response stays the same: it must not reveal that the account exists.
+            logger.error("Password reset email could not be sent to user: %s (ID: %s)", user.email, user.id)
     else:
         logger.warning("Password reset requested for non-existent email: %s", email)
 

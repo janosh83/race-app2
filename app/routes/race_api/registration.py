@@ -1,5 +1,5 @@
 import logging
-from datetime import timedelta
+from collections import Counter
 
 from flask import Blueprint, current_app, jsonify, request
 from marshmallow import ValidationError
@@ -7,8 +7,9 @@ from sqlalchemy.exc import IntegrityError
 
 from app import db
 from app.models import Race, RaceCategory, RaceTranslation, Registration, RegistrationPaymentAttempt, Team
-from app.services.email_service import EmailService, generate_reset_token
-from app.services.email_tracking_service import add_registration_email_log, apply_brevo_event, normalize_email_send_result
+from app.services.email_service import EmailService
+from app.services.email_tracking_service import apply_brevo_event, queue_registration_email, send_queued_email
+from app.services.registration_email_service import all_members_confirmed, queue_confirmation, send_confirmation
 from app.schemas import BrevoWebhookEventSchema
 from app.services.stripe_service import construct_stripe_event
 from app.services.stripe_service import create_registration_checkout_session
@@ -17,11 +18,6 @@ from app.services.stripe_service import stripe_mode_mismatch
 from app.utils import (
     utc_now,
     registration_mode as _registration_mode,
-    resolve_language as _resolve_language,
-    resolve_race_category_name as _resolve_race_category_name,
-    resolve_race_greeting as _resolve_race_greeting,
-    resolve_race_contact_note as _resolve_race_contact_note,
-    resolve_race_name as _resolve_race_name,
     stamp_registration_time_windows as _stamp_registration_time_windows,
 )
 
@@ -112,55 +108,66 @@ def _get_registration_admin_recipients():
     return deduped
 
 
-def _notify_admins_registration_completed(race, team, registration, payment_attempt):
+def _queue_admin_notifications(registration):
     recipients = _get_registration_admin_recipients()
     if not recipients:
         logger.warning('No admin email configured to receive registration completion notifications')
-        return True
+    return [
+        queue_registration_email(registration, None, admin_email, 'admin_registration_completed')
+        for admin_email in recipients
+    ]
 
-    all_sent = True
-    for admin_email in recipients:
-        try:
-            send_result = EmailService.send_admin_registration_completed_email(
-                admin_email=admin_email,
-                race_name=race.name if race else f'Race #{registration.race_id}',
-                team_name=team.name if team else f'Team #{registration.team_id}',
-                team_members=[
-                    {'name': member.name, 'email': member.email}
-                    for member in (team.members if team else [])
-                ],
-                registration_mode=_registration_mode(race) if race else None,
-                registration_id=registration.id,
-                race_id=registration.race_id,
-                team_id=registration.team_id,
-                language=(race.default_language if race else None),
-                payment_type=payment_attempt.payment_type,
-                payment_amount_cents=payment_attempt.amount_cents,
-                payment_currency=payment_attempt.currency,
-                payment_reference=payment_attempt.stripe_session_id,
-                payment_confirmed_at=payment_attempt.confirmed_at,
-                return_result=True,
+
+def _send_admin_notification(log, race, team, registration, payment_attempt):
+    return send_queued_email(
+        log,
+        lambda tracking_id: EmailService.send_admin_registration_completed_email(
+            admin_email=log.email_address,
+            race_name=race.name,
+            team_name=team.name,
+            team_members=[{'name': member.name, 'email': member.email} for member in team.members],
+            registration_mode=_registration_mode(race),
+            registration_id=registration.id,
+            race_id=registration.race_id,
+            team_id=registration.team_id,
+            language=race.default_language,
+            payment_type=payment_attempt.payment_type,
+            payment_amount_cents=payment_attempt.amount_cents,
+            payment_currency=payment_attempt.currency,
+            payment_reference=payment_attempt.stripe_session_id,
+            payment_confirmed_at=payment_attempt.confirmed_at,
+            tracking_id=tracking_id,
+            return_result=True,
+        ),
+    )
+
+
+def _send_payment_emails(confirmations, admin_logs, registration, race, team, payment_attempt, session):
+    """Send the queued emails. The payment is already committed at this point."""
+    category = RaceCategory.query.filter_by(id=registration.race_category_id).first()
+    payment = {
+        'payment_amount_cents': payment_attempt.amount_cents or session.get('amount_total'),
+        'payment_currency': payment_attempt.currency or (session.get('currency') or '').lower() or None,
+        'payment_reference': payment_attempt.stripe_session_id,
+        'payment_confirmed_at': payment_attempt.confirmed_at,
+        'payment_receipt_url': get_checkout_receipt_url(
+            session_object=session,
+            secret_key=current_app.config.get('STRIPE_RESTRICTED_KEY'),
+        ),
+    }
+    for queued in confirmations:
+        send_confirmation(queued, registration, race, category, **payment)
+
+    registration.email_sent = all_members_confirmed(registration)
+    db.session.commit()
+
+    for log in admin_logs:
+        if not _send_admin_notification(log, race, team, registration, payment_attempt):
+            logger.warning(
+                'Admin registration-completed notification failed for race %s team %s',
+                registration.race_id,
+                registration.team_id,
             )
-        except (OSError, ValueError, TypeError) as exc:
-            send_result = {
-                'success': False,
-                'error': str(exc),
-                'provider': 'smtp',
-                'provider_message_id': None,
-            }
-
-        add_registration_email_log(
-            registration=registration,
-            user_id=None,
-            email_address=admin_email,
-            template_type='admin_registration_completed',
-            send_result=send_result,
-        )
-
-        if not normalize_email_send_result(send_result)['success']:
-            all_sent = False
-
-    return all_sent
 
 
 @race_registration_bp.route('/<string:registration_slug>/', methods=['GET'])
@@ -688,79 +695,16 @@ def stripe_registration_webhook():
         _stamp_registration_time_windows(registration, race)
 
     team = Team.query.filter_by(id=registration.team_id).first()
-    category = RaceCategory.query.filter_by(id=registration.race_category_id).first()
 
-    email_sent_for_all = True
-    admin_notification_sent = True
-    if (not was_paid_before) and registration.payment_confirmed and team and race:
-        receipt_amount_cents = payment_attempt.amount_cents or session.get('amount_total')
-        receipt_currency = payment_attempt.currency or (session.get('currency') or '').lower() or None
-        receipt_reference = session_id
-        receipt_confirmed_at = payment_attempt.confirmed_at
-        receipt_url = get_checkout_receipt_url(
-            session_object=session,
-            secret_key=current_app.config.get('STRIPE_RESTRICTED_KEY'),
-        )
-
-        for member in team.members:
-            reset_token = generate_reset_token()
-            member.set_reset_token(reset_token, utc_now() + timedelta(days=7))
-            email_language = _resolve_language(race, member)
-            try:
-                send_result = EmailService.send_registration_confirmation_email(
-                    user_email=member.email,
-                    user_name=member.name or member.email,
-                    race_name=_resolve_race_name(race, email_language),
-                    team_name=team.name,
-                    race_category=_resolve_race_category_name(category, race, email_language),
-                    reset_token=reset_token,
-                    language=email_language,
-                    payment_amount_cents=receipt_amount_cents,
-                    payment_currency=receipt_currency,
-                    payment_reference=receipt_reference,
-                    payment_confirmed_at=receipt_confirmed_at,
-                    payment_receipt_url=receipt_url,
-                    race_greeting=_resolve_race_greeting(race, email_language),
-                    contact_email=race.contact_email,
-                    contact_note=_resolve_race_contact_note(race, email_language),
-                    return_result=True,
-                )
-            except (OSError, ValueError, TypeError) as exc:
-                send_result = {
-                    'success': False,
-                    'error': str(exc),
-                    'provider': 'smtp',
-                    'provider_message_id': None,
-                }
-
-            add_registration_email_log(
-                registration=registration,
-                user_id=member.id,
-                email_address=member.email,
-                template_type='registration_confirmation',
-                send_result=send_result,
-            )
-
-            if not normalize_email_send_result(send_result)['success']:
-                email_sent_for_all = False
-
-        admin_notification_sent = _notify_admins_registration_completed(
-            race=race,
-            team=team,
-            registration=registration,
-            payment_attempt=payment_attempt,
-        )
-        if not admin_notification_sent:
-            logger.warning(
-                'Admin registration-completed notification failed for race %s team %s',
-                registration.race_id,
-                registration.team_id,
-            )
-
-    if registration.payment_confirmed:
-        registration.email_sent = email_sent_for_all and bool(team and team.members)
-
+    # Save the payment, the password links and the pending email logs before
+    # talking to the mail server: a slow or failing server must not lose them.
+    confirmations = []
+    admin_logs = []
     try:
+        if (not was_paid_before) and registration.payment_confirmed and team and race:
+            registration.email_sent = False
+            confirmations = [queue_confirmation(registration, member) for member in team.members]
+            admin_logs = _queue_admin_notifications(registration)
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
@@ -790,6 +734,8 @@ def stripe_registration_webhook():
         team_id,
         session_id,
     )
+    if confirmations or admin_logs:
+        _send_payment_emails(confirmations, admin_logs, registration, race, team, payment_attempt, session)
     return jsonify({'message': 'Payment confirmed.'}), 200
 
 
@@ -860,14 +806,23 @@ def brevo_email_webhook():
 
     updated = 0
     skipped = 0
+    skip_reasons = Counter()
 
     for event in validated_events:
         result = apply_brevo_event(event)
         updated += int(result.get('updated', 0))
         skipped += int(result.get('skipped', 0))
+        if result.get('skipped'):
+            skip_reasons[result['reason']] += 1
 
     db.session.commit()
-    logger.info('Brevo webhook processed %s event(s): updated=%s skipped=%s', len(validated_events), updated, skipped)
+    logger.info(
+        'Brevo webhook processed %s event(s): updated=%s skipped=%s reasons=%s',
+        len(validated_events),
+        updated,
+        skipped,
+        dict(skip_reasons),
+    )
     return jsonify({'message': 'Webhook processed.', 'updated': updated, 'skipped': skipped}), 200
 
 

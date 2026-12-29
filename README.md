@@ -45,7 +45,8 @@ app/
   routes/              auth.py, race.py, checkpoint.py, task.py, team.py, user.py, race_category.py
   routes/race_api/     race-scoped endpoints: registration (+ Stripe/Brevo webhooks), visits, results,
                        statistics, positions, team_paths, checkpoints, tasks, team_payment, ...
-  services/            email_service.py, email_text.py, email_tracking_service.py, stripe_service.py
+  services/            email_service.py, email_text.py, email_tracking_service.py,
+                       registration_email_service.py, stripe_service.py
   templates/emails/    localized email templates (en/cs/de)
 migrations/            Alembic migrations
 tests/                 backend tests (pytest)
@@ -306,8 +307,8 @@ Nothing about one organiser is written into the code: each deployment sets its n
 
 | Variable | Where | Default | Used for |
 | --- | --- | --- | --- |
-| `APP_NAME` | backend | `Race App` | email header, password reset email |
-| `SUPPORT_EMAIL` | backend | none | contact address in registration emails of races without their own |
+| `APP_NAME` | backend | `Race App` | sender name, email header, password reset email |
+| `SUPPORT_EMAIL` | backend | none | Reply-To of all emails; contact address in registration emails of races without their own |
 | `EMAIL_LOGO_URL` | backend | `<frontend URL>/logo192.png` | logo in the email header; must be a public URL |
 | `VITE_APP_NAME` | frontend | `Race App` | top bar, login screen, browser tab title, web app manifest |
 
@@ -315,7 +316,7 @@ To use your own logo, replace `favicon.ico`, `logo192.png` and `logo512.png` in 
 
 Per race (admin race form, Basics):
 
-- **Contact email**: shown in the registration confirmation as the address for questions; empty uses `SUPPORT_EMAIL`.
+- **Contact email**: shown in the registration confirmation as the address for questions, and replies go there; empty uses `SUPPORT_EMAIL`.
 - **Contact note**: an optional extra line under it, such as "You can also ask in the WhatsApp group."; translatable like the race greeting.
 
 When neither is set, the registration email has no contact line.
@@ -336,7 +337,7 @@ The environment holds only secrets and values that differ between deployments. T
 | `JWT_COOKIE_SAMESITE` | `Lax`; `None` in production | `None` is required when frontend and backend are on different sites, and needs `Secure` and HTTPS. Can be `Lax` if they share a site |
 | `MAIL_SERVER`, `MAIL_PORT`, `MAIL_USE_TLS` | development: `localhost`, `1025`, `false`; production: `smtp-relay.brevo.com`, `587`, `true` | Set only to use another server |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | empty | Brevo SMTP login and SMTP key |
-| `MAIL_DEFAULT_SENDER` | `noreply@raceapp.com` | |
+| `MAIL_DEFAULT_SENDER` | `noreply@raceapp.com` | Sent with `APP_NAME` as the sender name, unless it carries its own: `Some Name <noreply@yourdomain.com>` |
 | `REGISTRATION_ADMIN_EMAILS` | empty | Recipients of "registration completed" emails, separated by `,` or `;` |
 | `ADMIN_EMAIL` | empty | Used when `REGISTRATION_ADMIN_EMAILS` is empty |
 | `BREVO_WEBHOOK_SECRET` | empty | Brevo webhook returns 503 while empty |
@@ -349,7 +350,7 @@ The environment holds only secrets and values that differ between deployments. T
 | `IMAGE_UPLOAD_FOLDER` | `app/static/images` | Where uploaded photos are stored |
 | `LOG_LEVEL` | `INFO` | `DEBUG` for more detail |
 
-Fixed settings are plain attributes in `app/config.py`, not environment variables: JWT lifetimes (access 30 min, refresh 30 days, 60 s grace period for a rotated refresh token), `MAX_CONTENT_LENGTH` (5 MB; larger uploads get `413`), `BREVO_WEBHOOK_SECRET_HEADER` (`X-Brevo-Webhook-Secret`) and `LOG_REQUESTS` (one log line per request, see [9.1](#91-logging)). Registration currency and prices are set per race in the admin UI.
+Fixed settings are plain attributes in `app/config.py`, not environment variables: JWT lifetimes (access 30 min, refresh 30 days, 60 s grace period for a rotated refresh token), `MAX_CONTENT_LENGTH` (5 MB; larger uploads get `413`), `BREVO_WEBHOOK_SECRET_HEADER` (`X-Brevo-Webhook-Secret`), `MAIL_TIMEOUT` (10 seconds to wait for the SMTP server) and `LOG_REQUESTS` (one log line per request, see [9.1](#91-logging)). Registration currency and prices are set per race in the admin UI.
 
 ### Frontend (`my-frontend/.env`)
 
@@ -378,7 +379,7 @@ curl -i -X OPTIONS http://127.0.0.1:5000/api/race/ \
 
 1. The public registration page creates the team and registration, then calls `POST /api/race/registration/<slug>/checkout/`. The backend creates a Stripe Checkout Session with `race_id`, `team_id` and `payment_type` (`team`, `driver` or `codriver`), plus this deployment's `INSTANCE_ID`, in its **metadata**, and the browser is redirected to Stripe.
 2. After paying, Stripe sends the user back to `/register/<slug>?checkout=success&team_id=...` (or `checkout=cancel`) on the origin the page was opened from. The page then polls `GET /api/race/registration/<slug>/payment-status/?team_id=<id>`.
-3. Stripe calls the webhook `POST /api/race/registration/stripe/webhook/` with `checkout.session.completed`. **Only this webhook confirms a payment.** The backend verifies the signature, marks the `RegistrationPaymentAttempt` and the registration as paid, stamps the team's time windows (in `registration_shift` mode), and sends the confirmation emails and the admin notification.
+3. Stripe calls the webhook `POST /api/race/registration/stripe/webhook/` with `checkout.session.completed`. **Only this webhook confirms a payment.** The backend verifies the signature, marks the `RegistrationPaymentAttempt` and the registration as paid, stamps the team's time windows (in `registration_shift` mode) and saves all of it. Only then does it send the confirmation emails and the admin notification, so a mail server problem can't affect the payment.
 4. Duplicate deliveries of the same event are ignored. Other event types get `200 Event ignored`.
 
 ### 7.2 Setup
@@ -455,11 +456,13 @@ The backend sends email through SMTP with Flask-Mail: password reset, registrati
 
 Brevo setup: Brevo → SMTP & API → SMTP tab gives the login (`MAIL_USERNAME`) and lets you create an SMTP key (`MAIL_PASSWORD`). Verify the sender or domain used in `MAIL_DEFAULT_SENDER` (Senders, Domains & Dedicated IPs), otherwise Brevo rejects or blocks the emails.
 
-Each registration email is recorded in `RegistrationEmailLog` with status `sent` or `failed` (and the SMTP error). The admin dashboard's payments summary lists them with filters by status.
+Each registration email is recorded in `RegistrationEmailLog`. The row is saved as `pending` together with the payment, before the email is sent, then becomes `sent` or `failed` (with the SMTP error). The admin dashboard's payments summary lists them with filters by status.
+
+If the server stops while sending, rows stay `pending`: send the missing emails with the registration email button in the admin, which skips members who already got theirs.
 
 ### 8.2 Delivery tracking webhook
 
-Brevo reports what happened to each email to `POST /api/race/registration/brevo/webhook/`, and the backend updates the email log status (`sent` → `delivered` → `opened`, or `bounced` / `blocked`). A status never goes back to a lower one.
+Brevo reports what happened to each email to `POST /api/race/registration/brevo/webhook/`, and the backend updates the email log status (`sent` → `delivered` → `opened`, or `bounced` / `blocked`). A status never goes back to a lower one, except that a delivery replaces a soft bounce or our own SMTP error.
 
 1. Set `BREVO_WEBHOOK_SECRET` on the backend.
 2. In Brevo → Transactional → Settings → Webhook, add a webhook:
@@ -480,7 +483,7 @@ How events are matched to log rows: every email is sent with a unique id in the 
 | Webhook `401` | Header name or value differs from `X-Brevo-Webhook-Secret` / `BREVO_WEBHOOK_SECRET` |
 | Webhook `400` | Body is not JSON, or an event has no `event` field or no identity (`email` / `message-id`) |
 | Webhook `503` | `BREVO_WEBHOOK_SECRET` is empty |
-| Webhook `200` with `"skipped"` > 0 | Unknown event type, or no log row with the event's `X-Mailin-custom` id (password reset, another deployment's email). The response says how many events were `updated` and `skipped` |
+| Webhook `200` with `"skipped"` > 0 | Unknown event type, or no log row with the event's `X-Mailin-custom` id (password reset, another deployment's email). The response says how many events were `updated` and `skipped`, the log line `Brevo webhook processed` also the reasons |
 | Status `blocked` or `bounced` | Brevo → Transactional → Logs shows the reason; check sender domain authentication (SPF/DKIM) |
 
 Brevo cannot reach `localhost`. To test the webhook locally, send an event yourself with the `provider_message_id` of a registration email log row (for example after a local test payment), or expose your backend with a tunnel such as `ngrok http 5000` and point a test webhook in Brevo at it:
