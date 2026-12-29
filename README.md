@@ -445,15 +445,15 @@ Per deployment (environment variables; they are read at startup, and the fronten
 
 | Variable | Where | Default | Used for |
 |---|---|---|---|
-| `APP_NAME` | backend | `Race App` | email header, password reset email |
-| `SUPPORT_EMAIL` | backend | none | contact address in registration emails of races without their own |
+| `APP_NAME` | backend | `Race App` | sender name, email header, password reset email |
+| `SUPPORT_EMAIL` | backend | none | Reply-To of all emails; contact address in registration emails of races without their own |
 | `EMAIL_LOGO_URL` | backend | `<frontend URL>/logo192.png` | logo in the email header; must be a public URL |
 | `VITE_APP_NAME` | frontend | `Race App` | top bar, login screen, browser tab title, web app manifest |
 
 To use your own logo, replace `favicon.ico`, `logo192.png` and `logo512.png` in `my-frontend/public/`. Emails load the logo from the deployed frontend, so locally it only shows while the frontend dev server runs, and many email clients show images only after the reader allows them.
 
 Per race (admin race form, Basics):
-- **Contact email:** shown in the registration confirmation as the address for questions; empty uses `SUPPORT_EMAIL`.
+- **Contact email:** shown in the registration confirmation as the address for questions, and replies go there; empty uses `SUPPORT_EMAIL`.
 - **Contact note:** an optional extra line under it, such as "You can also ask in the WhatsApp group."; translatable like the race greeting.
 
 When neither is set, the registration email has no contact line.

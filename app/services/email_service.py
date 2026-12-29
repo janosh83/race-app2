@@ -5,6 +5,7 @@ import secrets
 import smtplib
 import uuid
 from datetime import datetime
+from email.utils import parseaddr
 
 from flask_mail import Message
 from flask import current_app, render_template
@@ -71,7 +72,14 @@ class EmailService:
         )
 
     @staticmethod
-    def _send_email_result(subject, recipient, body_text, body_html=None, tracking_id=None):
+    def _sender():
+        """(name, address) emails come from. MAIL_DEFAULT_SENDER may be a bare
+        address, shown with APP_NAME, or carry its own name: Name <address>."""
+        name, address = parseaddr(current_app.config['MAIL_DEFAULT_SENDER'])
+        return name or current_app.config.get('APP_NAME') or 'Race App', address
+
+    @staticmethod
+    def _send_email_result(subject, recipient, body_text, body_html=None, tracking_id=None, reply_to=None):
         """
         Send an email using Flask-Mail and return a detailed result object.
 
@@ -81,6 +89,7 @@ class EmailService:
             body_text: Plain text email body
             body_html: Optional HTML email body
             tracking_id: Id of the email's log row, if it has one
+            reply_to: Where replies go; defaults to SUPPORT_EMAIL
 
         Returns:
             dict: Structured result with success/error/provider fields
@@ -98,9 +107,11 @@ class EmailService:
                 recipients=[recipient],
                 body=body_text,
                 html=body_html,
-                sender=current_app.config['MAIL_DEFAULT_SENDER'],
+                reply_to=reply_to or current_app.config.get('SUPPORT_EMAIL') or None,
                 extra_headers={TRACKING_HEADER: tracking_id},
             )
+            # Not through the constructor: it breaks names containing a comma.
+            msg.sender = EmailService._sender()
             mail.send(msg)
             return {
                 'success': True,
@@ -218,6 +229,8 @@ class EmailService:
                 'receipt_url': payment_receipt_url,
             }
 
+        # A race without its own contact uses the deployment's.
+        contact_email = contact_email or current_app.config.get('SUPPORT_EMAIL') or None
         body_html = EmailService._render(
             'registration_confirmation.html',
             lang,
@@ -229,12 +242,13 @@ class EmailService:
             reset_link=reset_link,
             payment=payment,
             race_greeting=resolved_race_greeting,
-            # A race without its own contact uses the deployment's.
-            contact_email=contact_email or current_app.config.get('SUPPORT_EMAIL') or None,
+            contact_email=contact_email,
             contact_note=(contact_note or '').strip() or None,
         )
 
-        result = EmailService._send_email_result(subject, user_email, None, body_html, tracking_id=tracking_id)
+        result = EmailService._send_email_result(
+            subject, user_email, None, body_html, tracking_id=tracking_id, reply_to=contact_email,
+        )
         return result if return_result else result.get('success', False)
 
     @staticmethod
