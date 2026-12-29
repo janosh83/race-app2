@@ -115,6 +115,7 @@ class Config:
     JWT_COOKIE_CSRF_PROTECT = False
 
     MAIL_USE_SSL = False
+    MAIL_TIMEOUT = 10  # seconds to wait for the SMTP server
     BREVO_WEBHOOK_SECRET_HEADER = "X-Brevo-Webhook-Secret"
 
     MAX_CONTENT_LENGTH = 5 * 1024 * 1024  # upload limit, bytes

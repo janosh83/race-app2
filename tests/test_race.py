@@ -1829,7 +1829,7 @@ def test_checkout_session_is_marked_with_instance(monkeypatch):
 def test_brevo_events_match_the_email_they_belong_to(test_client, add_test_data, test_app, monkeypatch):
     """Matched by our header through several events; other emails to the address are skipped."""
     from app.services.email_service import EmailService
-    from app.services.email_tracking_service import add_registration_email_log
+    from app.services.email_tracking_service import queue_registration_email, send_queued_email
 
     sent = []
     monkeypatch.setattr("app.services.email_service.mail.send", sent.append)
@@ -1837,9 +1837,10 @@ def test_brevo_events_match_the_email_they_belong_to(test_client, add_test_data,
     team_id = _add_registration_with_checkout(test_app)
     with test_app.app_context():
         registration = Registration.query.filter_by(race_id=1, team_id=team_id).first()
-        result = EmailService._send_email_result("Subject", "racer@example.com", "Text")
-        add_registration_email_log(registration, None, "racer@example.com", "registration_confirmation", result)
+        log = queue_registration_email(registration, None, "racer@example.com", "registration_confirmation")
         db.session.commit()
+        send_queued_email(log, lambda tracking_id: EmailService._send_email_result(
+            "Subject", "racer@example.com", "Text", tracking_id=tracking_id))
     tracking_id = sent[0].extra_headers["X-Mailin-custom"]
 
     def post(event, **extra):

@@ -13,7 +13,7 @@ def sent(test_app, monkeypatch):
     """Capture emails instead of sending them."""
     messages = []
 
-    def fake_send(subject, recipient, body_text, body_html=None):
+    def fake_send(subject, recipient, body_text, body_html=None, tracking_id=None):
         messages.append({'subject': subject, 'recipient': recipient, 'html': body_html})
         return {'success': True, 'error': None, 'provider': 'smtp', 'provider_message_id': None}
 

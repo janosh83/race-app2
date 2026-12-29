@@ -71,7 +71,7 @@ class EmailService:
         )
 
     @staticmethod
-    def _send_email_result(subject, recipient, body_text, body_html=None):
+    def _send_email_result(subject, recipient, body_text, body_html=None, tracking_id=None):
         """
         Send an email using Flask-Mail and return a detailed result object.
 
@@ -80,6 +80,7 @@ class EmailService:
             recipient: Recipient email address
             body_text: Plain text email body
             body_html: Optional HTML email body
+            tracking_id: Id of the email's log row, if it has one
 
         Returns:
             dict: Structured result with success/error/provider fields
@@ -90,7 +91,7 @@ class EmailService:
             body_text = html_to_text(body_html)
         # Brevo returns this header in its webhook events, which is how an event
         # finds its log row: SMTP doesn't tell us Brevo's own message id.
-        tracking_id = uuid.uuid4().hex
+        tracking_id = tracking_id or uuid.uuid4().hex
         try:
             msg = Message(
                 subject=subject,
@@ -168,6 +169,7 @@ class EmailService:
         race_greeting=None,
         contact_email=None,
         contact_note=None,
+        tracking_id=None,
         return_result=False,
     ):
         """
@@ -232,7 +234,7 @@ class EmailService:
             contact_note=(contact_note or '').strip() or None,
         )
 
-        result = EmailService._send_email_result(subject, user_email, None, body_html)
+        result = EmailService._send_email_result(subject, user_email, None, body_html, tracking_id=tracking_id)
         return result if return_result else result.get('success', False)
 
     @staticmethod
@@ -251,6 +253,7 @@ class EmailService:
         payment_reference=None,
         payment_confirmed_at=None,
         team_members=None,
+        tracking_id=None,
         return_result=False,
     ):
         """Send an admin notification when registration payment is confirmed.
@@ -282,7 +285,7 @@ class EmailService:
         }
         body_html = EmailService._render("admin_registration_completed.html", lang, **template_context)
 
-        result = EmailService._send_email_result(subject, admin_email, None, body_html)
+        result = EmailService._send_email_result(subject, admin_email, None, body_html, tracking_id=tracking_id)
         return result if return_result else result.get('success', False)
 
 

@@ -407,7 +407,9 @@ BREVO_WEBHOOK_SECRET=replace-with-random-secret
 
 5) Save and send a test webhook from Brevo.
 
-How events are matched: every email is sent with a unique id in the `X-Mailin-custom` header, which is stored in `RegistrationEmailLog.provider_message_id` and which Brevo repeats in its events. Events with an unknown id (password resets, emails of another deployment on the same Brevo account) are counted as `skipped`.
+How events are matched: every email is sent with a unique id in the `X-Mailin-custom` header, which is stored in `RegistrationEmailLog.provider_message_id` and which Brevo repeats in its events. Events with an unknown id (password resets, emails of another deployment on the same Brevo account) are counted as `skipped`; the log line `Brevo webhook processed` lists the reasons.
+
+Email log statuses: the row is saved as `pending` together with the payment, before the email is sent, then becomes `sent` or `failed`, and Brevo events move it on to `delivered`, `opened`, `bounced` or `blocked`. If the server stops while sending, rows stay `pending`: send the missing emails with the registration email button in the admin, which skips members who already got theirs. The backend waits at most 10 seconds for the SMTP server (`MAIL_TIMEOUT` in `app/config.py`).
 
 Expected behavior:
 - `200` when webhook secret and payload are valid.

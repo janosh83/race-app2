@@ -10,16 +10,16 @@ from flask_migrate import Migrate
 from flask_jwt_extended import JWTManager
 from flasgger import Swagger
 from flask_cors import CORS
-from flask_mail import Mail
 from marshmallow import ValidationError
 from werkzeug.exceptions import RequestEntityTooLarge
+from app.mailer import TimeoutMail
 from app.config import LEGACY_STRIPE_ENV_VARS, PRODUCTION_ENV_VARS
 from app.services.stripe_service import stripe_config_errors
 
 # database initialization
 db = SQLAlchemy()
 migrate = Migrate()
-mail = Mail()
+mail = TimeoutMail()
 
 
 class RequestContextFilter(logging.Filter):
