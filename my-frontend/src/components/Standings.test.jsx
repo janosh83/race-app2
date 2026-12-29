@@ -196,10 +196,10 @@ describe('Standings Component', () => {
     });
     const rowTexts = () => screen.getAllByRole('row').slice(1).map(row => row.textContent);
 
-    test('lists teams by the place from the server, shared places by name', async () => {
+    test('keeps the order and places from the server', async () => {
       localStorage.setItem('activeRace', JSON.stringify({ race_id: 1 }));
       raceApi.getResults.mockResolvedValue([
-        ranked('Team D', 4), ranked('Team C', 2, 3), ranked('Team A', 1), ranked('Team B', 2, 3),
+        ranked('Team A', 1), ranked('Team C', 2, 3), ranked('Team B', 2, 3), ranked('Team D', 4),
       ]);
 
       render(<Standings />);
@@ -207,8 +207,8 @@ describe('Standings Component', () => {
       await screen.findByText('Team A');
       expect(rowTexts()).toEqual([
         expect.stringMatching(/^1\.Team A/),
-        expect.stringMatching(/^2\.-3\.Team B/),
         expect.stringMatching(/^2\.-3\.Team C/),
+        expect.stringMatching(/^2\.-3\.Team B/),
         expect.stringMatching(/^4\.Team D/),
       ]);
     });

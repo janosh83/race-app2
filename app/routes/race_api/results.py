@@ -1,3 +1,5 @@
+import unicodedata
+
 from flask import Blueprint, jsonify
 from flask_jwt_extended import jwt_required
 
@@ -10,11 +12,18 @@ race_results_bp = Blueprint('race_results', __name__)
 POINT_FIELDS = ('points_for_checkpoints', 'points_for_tasks', 'total_points')
 
 
+def _name_key(name):
+    """Sort key that ignores case and accents, so "Čápi" isn't after "Zebry"."""
+    decomposed = unicodedata.normalize('NFKD', name.casefold())
+    return ''.join(char for char in decomposed if not unicodedata.combining(char)), name
+
+
 def _add_positions(results):
     """Order the results by total points and add each team's place. Teams with
-    equal points share a range of places (e.g. 2 to 4). Ties are ordered by
-    name only, so the order doesn't reveal anything about the points."""
-    results.sort(key=lambda result: (-result['total_points'], result['team'].casefold()))
+    equal points share a range of places (e.g. 2 to 4); among them, more
+    points for checkpoints come first, then the name decides."""
+    results.sort(key=lambda result: (
+        -result['total_points'], -result['points_for_checkpoints'], _name_key(result['team'])))
     totals = [result['total_points'] for result in results]
     for result in results:
         result['position_from'] = totals.index(result['total_points']) + 1

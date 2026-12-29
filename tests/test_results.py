@@ -262,13 +262,13 @@ def test_racer_gets_all_places_but_only_own_points(test_client, test_app, add_te
         assert points == ((1, 0, 1) if row["team_id"] == 1 else (None, None, None))
 
 
-def test_equal_points_share_places_without_revealing_a_tiebreaker(test_client, add_test_data, admin_auth_headers):
-    """Tied teams are ordered by name, not by how they earned the points."""
-    # Two points each: team 1 for a task, team 2 for two checkpoints.
-    test_client.post("/api/race/1/tasks/log/", json={"task_id": 1, "team_id": 1}, headers=admin_auth_headers)
-    _log_checkpoints(test_client, admin_auth_headers, 2, [1, 2])
+def test_equal_points_share_places_more_checkpoint_points_first(test_client, add_test_data, admin_auth_headers):
+    """Tied teams share the place; the one with more checkpoint points is listed first."""
+    # Two points each: team 2 (first by name) for a task, team 1 for two checkpoints.
+    test_client.post("/api/race/1/tasks/log/", json={"task_id": 1, "team_id": 2}, headers=admin_auth_headers)
+    _log_checkpoints(test_client, admin_auth_headers, 1, [1, 2])
 
     resp = test_client.get("/api/race/1/results/", headers=admin_auth_headers)
     assert [(r["team_id"], r["position_from"], r["position_to"], r["total_points"]) for r in resp.json] == [
-        (2, 1, 2, 2), (1, 1, 2, 2), (3, 3, 3, 0),
+        (1, 1, 2, 2), (2, 1, 2, 2), (3, 3, 3, 0),
     ]

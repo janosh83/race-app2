@@ -24,8 +24,8 @@ function Standings() {
   const activeRaceId = activeRace?.race_id ?? activeRace?.id ?? activeRace?.raceId;
   const activeTeamId = normalizeComparableId(activeRace?.team_id);
 
-  // The server ranks the teams, because it doesn't send other teams' points.
-  // Teams sharing a place (e.g. 2.-4.) are listed by name.
+  // The server ranks and orders the teams, because it doesn't send other
+  // teams' points. Teams with equal points share a place (e.g. 2.-4.).
   const rankedResults = useMemo(() => (Array.isArray(results) ? results : [])
     .map((result) => ({
       ...result,
@@ -33,8 +33,7 @@ function Standings() {
       positionLabel: result.position_from === result.position_to
         ? `${result.position_from}.`
         : `${result.position_from}.-${result.position_to}.`,
-    }))
-    .sort((a, b) => a.position_from - b.position_from || (a.team || '').localeCompare(b.team || '')),
+    })),
   [results]);
 
   useEffect(() => {
