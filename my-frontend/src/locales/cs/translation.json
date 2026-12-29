@@ -1043,9 +1043,9 @@
         "title": "Logování návštěv a úkolů",
         "steps": [
           "Otevřete „$t(nav.map)“ nebo „$t(nav.checkpoints)“ a vyberte checkpoint, na kterém jste.",
-          "Přidejte fotku, pokud chcete nebo pokud ji pořadatel vyžaduje.",
+          "Přidejte fotku. Důrazně ji doporučujeme u každé návštěvy i každého úkolu: pořadatelé podle ní ověřují, že jste na místě opravdu byli.",
           "Klepněte na „$t(map.logVisit)“.",
-          "U úkolů otevřete „$t(nav.tasks)“, vyberte úkol a klepněte na „$t(tasks.markCompleted)“."
+          "U úkolů otevřete „$t(nav.tasks)“, vyberte úkol, přidejte fotku a klepněte na „$t(tasks.markCompleted)“."
         ],
         "note": "Návštěva platí pro celý tým, stačí tedy, když ji zaloguje jeden z vás. Když se spletete, otevřete checkpoint znovu a zvolte „$t(map.deleteVisit)“. Hvězdičkou si označíte checkpointy, které chcete navštívit; uvidí je celý tým."
       },

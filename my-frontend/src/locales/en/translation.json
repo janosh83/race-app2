@@ -1040,9 +1040,9 @@
         "title": "Logging visits and tasks",
         "steps": [
           "Open “$t(nav.map)” or “$t(nav.checkpoints)” and choose the checkpoint you are at.",
-          "Add a photo if you want or if the organiser asks for it.",
+          "Add a photo. We highly recommend one for every visit and every task: organisers use it to check that you were there.",
           "Tap “$t(map.logVisit)”.",
-          "For tasks, open “$t(nav.tasks)”, choose the task and tap “$t(tasks.markCompleted)”."
+          "For tasks, open “$t(nav.tasks)”, choose the task, add a photo and tap “$t(tasks.markCompleted)”."
         ],
         "note": "A visit counts for the whole team, so one of you is enough. If you make a mistake, open the checkpoint again and choose “$t(map.deleteVisit)”. Tap the star to mark checkpoints your team plans to visit; the whole team sees them."
       },

@@ -1040,9 +1040,9 @@
         "title": "Besuche und Aufgaben protokollieren",
         "steps": [
           "Öffnen Sie „$t(nav.map)“ oder „$t(nav.checkpoints)“ und wählen Sie den Checkpoint, an dem Sie sind.",
-          "Fügen Sie ein Foto hinzu, wenn Sie möchten oder der Veranstalter es verlangt.",
+          "Fügen Sie ein Foto hinzu. Wir empfehlen es dringend für jeden Besuch und jede Aufgabe: Die Veranstalter prüfen damit, dass Sie wirklich dort waren.",
           "Tippen Sie auf „$t(map.logVisit)“.",
-          "Für Aufgaben öffnen Sie „$t(nav.tasks)“, wählen die Aufgabe und tippen auf „$t(tasks.markCompleted)“."
+          "Für Aufgaben öffnen Sie „$t(nav.tasks)“, wählen die Aufgabe, fügen ein Foto hinzu und tippen auf „$t(tasks.markCompleted)“."
         ],
         "note": "Ein Besuch zählt für das ganze Team, es genügt also, wenn eine Person ihn protokolliert. Bei einem Fehler öffnen Sie den Checkpoint erneut und wählen „$t(map.deleteVisit)“. Mit dem Stern markieren Sie Checkpoints, die Sie besuchen möchten; das ganze Team sieht sie."
       },
