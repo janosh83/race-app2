@@ -29,6 +29,8 @@ from app.services.registration_email_service import (
 )
 from app.utils import (
   registration_mode as _registration_mode,
+  get_registration_time_windows,
+  stamp_registration_time_windows,
 )
 
 logger = logging.getLogger(__name__)
@@ -605,6 +607,7 @@ def update_registration(race_id, team_id):
         registration.payment_confirmed = False
         registration.payment_confirmed_at = None
         registration.disqualified = False
+        stamp_registration_time_windows(registration, race)
 
     try:
         db.session.commit()
@@ -1407,15 +1410,19 @@ def get_team_registrations(team_id):
     )
     category_ids = {r.race_category_id for r in registrations}
     categories = {c.id: c.name for c in RaceCategory.query.filter(RaceCategory.id.in_(category_ids)).all()} if category_ids else {}
-    return jsonify([{
-        "race_id": r.race_id,
-        "race_name": r.race.name,
-        "race_category": categories.get(r.race_category_id),
-        "start_logging_at": r.race.start_logging_at,
-        "end_logging_at": r.race.end_logging_at,
-        "payment_confirmed": r.payment_confirmed,
-        "disqualified": r.disqualified,
-    } for r in registrations])
+    result = []
+    for r in registrations:
+        windows = get_registration_time_windows(r, r.race)
+        result.append({
+            "race_id": r.race_id,
+            "race_name": r.race.name,
+            "race_category": categories.get(r.race_category_id),
+            "start_logging_at": windows['start_logging_at'],
+            "end_logging_at": windows['end_logging_at'],
+            "payment_confirmed": r.payment_confirmed,
+            "disqualified": r.disqualified,
+        })
+    return jsonify(result)
 
 
 @team_bp.route("/<int:team_id>/members/", methods=["GET"])

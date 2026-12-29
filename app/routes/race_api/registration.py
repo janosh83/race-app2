@@ -18,6 +18,7 @@ from app.services.stripe_service import stripe_mode_mismatch
 from app.utils import (
     utc_now,
     registration_mode as _registration_mode,
+    stamp_registration_time_windows as _stamp_registration_time_windows,
 )
 
 logger = logging.getLogger(__name__)
@@ -686,12 +687,13 @@ def stripe_registration_webhook():
     payment_attempt.confirmed_at = utc_now()
 
     was_paid_before = bool(registration.payment_confirmed)
+    race = Race.query.filter_by(id=registration.race_id).first()
     if payment_attempt.payment_type in ('team', 'driver'):
         registration.payment_confirmed = True
         registration.payment_confirmed_at = payment_attempt.confirmed_at
         registration.stripe_session_id = session_id
+        _stamp_registration_time_windows(registration, race)
 
-    race = Race.query.filter_by(id=registration.race_id).first()
     team = Team.query.filter_by(id=registration.team_id).first()
 
     # Save the payment, the password links and the pending email logs before

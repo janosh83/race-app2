@@ -4,6 +4,7 @@ from app import create_app, db
 from app.utils import utc_now
 from app.models import Race, Team, Checkpoint, User, RaceCategory, Registration, Task, CheckpointLog, TaskLog, Image
 from datetime import timedelta
+from email.utils import parsedate_to_datetime
 
 @pytest.fixture
 def test_app():
@@ -176,6 +177,100 @@ def test_log_visit(test_client, add_test_data):
     # test logging of non-existing checkpoint team
     response = test_client.post("/api/race/1/checkpoints/log/", headers = headers, json={"checkpoint_id": 4, "team_id": 2})
     assert response.status_code == 403
+
+
+def test_log_visit_uses_registration_specific_window(test_client, test_app, add_test_data):
+    with test_app.app_context():
+        now = utc_now()
+        # Stored per-registration windows only apply to registration-shifted races.
+        db.session.get(Race, 1).time_constraint_mode = 'registration_shift'
+        reg_team_one = Registration.query.filter_by(race_id=1, team_id=1).first()
+        reg_team_two = Registration.query.filter_by(race_id=1, team_id=2).first()
+
+        reg_team_one.start_showing_checkpoints_at = now - timedelta(minutes=15)
+        reg_team_one.end_showing_checkpoints_at = now + timedelta(minutes=15)
+        reg_team_one.start_logging_at = now - timedelta(minutes=10)
+        reg_team_one.end_logging_at = now + timedelta(minutes=10)
+
+        reg_team_two.start_showing_checkpoints_at = now + timedelta(hours=1)
+        reg_team_two.end_showing_checkpoints_at = now + timedelta(hours=2)
+        reg_team_two.start_logging_at = now + timedelta(hours=1)
+        reg_team_two.end_logging_at = now + timedelta(hours=2)
+
+        db.session.commit()
+
+    response = test_client.post("/auth/login/", json={"email": "example2@example.com", "password": "password"})
+    headers = {"Authorization": f"Bearer {response.json['access_token']}"}
+    allowed = test_client.post(
+        "/api/race/1/checkpoints/log/",
+        headers=headers,
+        json={"checkpoint_id": 1, "team_id": 1},
+    )
+    assert allowed.status_code == 201
+
+    response = test_client.post("/auth/login/", json={"email": "example3@example.com", "password": "password"})
+    headers = {"Authorization": f"Bearer {response.json['access_token']}"}
+    blocked = test_client.post(
+        "/api/race/1/checkpoints/log/",
+        headers=headers,
+        json={"checkpoint_id": 2, "team_id": 2},
+    )
+    assert blocked.status_code == 403
+
+
+def _shift_team_two_an_hour_later(test_app):
+    """Race 1 in registration_shift mode; team 1 inside its window, team 2 an hour before its own."""
+    with test_app.app_context():
+        now = utc_now()
+        db.session.get(Race, 1).time_constraint_mode = 'registration_shift'
+        for team_id, start in ((1, now - timedelta(minutes=10)), (2, now + timedelta(hours=1))):
+            registration = Registration.query.filter_by(race_id=1, team_id=team_id).first()
+            registration.start_showing_checkpoints_at = start
+            registration.end_showing_checkpoints_at = start + timedelta(hours=2)
+            registration.start_logging_at = start
+            registration.end_logging_at = start + timedelta(hours=2)
+        db.session.commit()
+        return now
+
+
+def _login(test_client, email):
+    response = test_client.post("/auth/login/", json={"email": email, "password": "password"})
+    return {"Authorization": f"Bearer {response.json['access_token']}"}
+
+
+def test_fixed_race_ignores_windows_stored_on_registration(test_client, test_app, add_test_data):
+    """A fixed race (every race before per-registration windows) keeps the race's window for all teams."""
+    with test_app.app_context():
+        registration = Registration.query.filter_by(race_id=1, team_id=2).first()
+        registration.start_logging_at = utc_now() + timedelta(hours=1)
+        registration.end_logging_at = utc_now() + timedelta(hours=2)
+        db.session.commit()
+
+    response = test_client.post(
+        "/api/race/1/checkpoints/log/",
+        headers=_login(test_client, "example3@example.com"),
+        json={"checkpoint_id": 2, "team_id": 2},
+    )
+    assert response.status_code == 201
+
+
+def test_checkpoints_shown_in_each_registrations_own_window(test_client, test_app, add_test_data):
+    _shift_team_two_an_hour_later(test_app)
+
+    shown = test_client.get("/api/race/1/checkpoints/", headers=_login(test_client, "example2@example.com"))
+    assert shown.status_code == 200
+    hidden = test_client.get("/api/race/1/checkpoints/", headers=_login(test_client, "example3@example.com"))
+    assert hidden.status_code == 403
+
+
+def test_signed_races_return_the_registrations_own_window(test_client, test_app, add_test_data):
+    now = _shift_team_two_an_hour_later(test_app)
+
+    response = test_client.get("/api/user/signed-races/", headers=_login(test_client, "example3@example.com"))
+    assert response.status_code == 200
+    (race,) = response.json["signed_races"]
+    expected = (now + timedelta(hours=1)).replace(microsecond=0)
+    assert parsedate_to_datetime(race["start_logging"]).replace(tzinfo=None) == expected
 
 
 def test_log_visit_stores_gps_from_photo_exif(test_client, test_app, add_test_data, tmp_path):
@@ -530,6 +625,46 @@ def test_log_task_completion_by_team_member(test_client, add_test_data):
     assert response.json["task_id"] == 1
     assert response.json["team_id"] == 1
     assert response.json["race_id"] == 1
+
+
+def test_log_task_completion_uses_registration_specific_window(test_client, test_app, add_test_data):
+    with test_app.app_context():
+        now = utc_now()
+        # Stored per-registration windows only apply to registration-shifted races.
+        db.session.get(Race, 1).time_constraint_mode = 'registration_shift'
+        reg_team_one = Registration.query.filter_by(race_id=1, team_id=1).first()
+        reg_team_two = Registration.query.filter_by(race_id=1, team_id=2).first()
+
+        reg_team_one.start_showing_checkpoints_at = now - timedelta(minutes=15)
+        reg_team_one.end_showing_checkpoints_at = now + timedelta(minutes=15)
+        reg_team_one.start_logging_at = now - timedelta(minutes=10)
+        reg_team_one.end_logging_at = now + timedelta(minutes=10)
+
+        reg_team_two.start_showing_checkpoints_at = now + timedelta(hours=1)
+        reg_team_two.end_showing_checkpoints_at = now + timedelta(hours=2)
+        reg_team_two.start_logging_at = now + timedelta(hours=1)
+        reg_team_two.end_logging_at = now + timedelta(hours=2)
+
+        db.session.commit()
+
+    response = test_client.post("/auth/login/", json={"email": "example2@example.com", "password": "password"})
+    headers = {"Authorization": f"Bearer {response.json['access_token']}"}
+    allowed = test_client.post(
+        "/api/race/1/tasks/log/",
+        json={"task_id": 1, "team_id": 1},
+        headers=headers,
+    )
+    assert allowed.status_code == 201
+
+    response = test_client.post("/auth/login/", json={"email": "example3@example.com", "password": "password"})
+    headers = {"Authorization": f"Bearer {response.json['access_token']}"}
+    blocked = test_client.post(
+        "/api/race/1/tasks/log/",
+        json={"task_id": 1, "team_id": 2},
+        headers=headers,
+    )
+    assert blocked.status_code == 403
+
 
 def test_log_task_completion_with_image(test_client, add_test_data):
     """Test logging task completion with image upload"""

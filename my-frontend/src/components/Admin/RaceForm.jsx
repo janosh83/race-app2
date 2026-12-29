@@ -32,6 +32,13 @@ export default function RaceForm({ race = null, checkpoints = [], onSaved = null
   const [endShow, setEndShow] = useState('');
   const [startLogging, setStartLogging] = useState('');
   const [endLogging, setEndLogging] = useState('');
+  // 'fixed': one window for all teams; 'registration_shift': each team's window
+  // starts at an offset (in hours) from its payment confirmation.
+  const [timeConstraintMode, setTimeConstraintMode] = useState('fixed');
+  const [startShowOffsetHours, setStartShowOffsetHours] = useState('');
+  const [endShowOffsetHours, setEndShowOffsetHours] = useState('');
+  const [startLoggingOffsetHours, setStartLoggingOffsetHours] = useState('');
+  const [endLoggingOffsetHours, setEndLoggingOffsetHours] = useState('');
   const [registrationSlug, setRegistrationSlug] = useState('');
   const [registrationEnabled, setRegistrationEnabled] = useState(false);
   const [minTeamSize, setMinTeamSize] = useState(1);
@@ -79,6 +86,12 @@ export default function RaceForm({ race = null, checkpoints = [], onSaved = null
       setEndShow(toLocal(race.end_showing_checkpoints_at ?? race.end_showing_checkpoints ?? race.end_showing));
       setStartLogging(toLocal(race.start_logging_at ?? race.start_logging));
       setEndLogging(toLocal(race.end_logging_at ?? race.end_logging));
+      const toOffsetHours = (seconds) => seconds === null || seconds === undefined ? '' : String(seconds / 3600);
+      setTimeConstraintMode(race.time_constraint_mode || 'fixed');
+      setStartShowOffsetHours(toOffsetHours(race.start_showing_offset_seconds));
+      setEndShowOffsetHours(toOffsetHours(race.end_showing_offset_seconds));
+      setStartLoggingOffsetHours(toOffsetHours(race.start_logging_offset_seconds));
+      setEndLoggingOffsetHours(toOffsetHours(race.end_logging_offset_seconds));
       setFinishCoords(coordsText(race.finish_latitude, race.finish_longitude));
       setBivak1Name(race.bivak_1_name || '');
       setBivak1Coords(coordsText(race.bivak_1_latitude, race.bivak_1_longitude));
@@ -112,6 +125,11 @@ export default function RaceForm({ race = null, checkpoints = [], onSaved = null
       setEndShow('');
       setStartLogging('');
       setEndLogging('');
+      setTimeConstraintMode('fixed');
+      setStartShowOffsetHours('');
+      setEndShowOffsetHours('');
+      setStartLoggingOffsetHours('');
+      setEndLoggingOffsetHours('');
       setRegistrationSlug('');
       setRegistrationEnabled(false);
       setMinTeamSize(1);
@@ -126,6 +144,12 @@ export default function RaceForm({ race = null, checkpoints = [], onSaved = null
   }, [race]);
 
   const toIso = (dtLocal) => dtLocal ? new Date(dtLocal).toISOString() : null;
+  const toNullableSeconds = (hoursValue) => {
+    const trimmed = String(hoursValue ?? '').trim();
+    if (!trimmed) return null;
+    const numberValue = Number(trimmed);
+    return Number.isFinite(numberValue) ? Math.round(numberValue * 3600) : null;
+  };
   const position = (text) => parseCoordinates(text) || { latitude: null, longitude: null };
 
   // Prices of the mode not in use are hidden; an unusable one keeps its saved value.
@@ -138,21 +162,42 @@ export default function RaceForm({ race = null, checkpoints = [], onSaved = null
   const [validationError, setValidationError] = useState('');
   useEffect(() => {
     setValidationError('');
-    if (startShow && endShow && startShow > endShow) {
-      setValidationError(t('admin.raceForm.validationStartShowBeforeEndShow'));
-      return;
-    }
-    if (startLogging && endLogging && startLogging > endLogging) {
-      setValidationError(t('admin.raceForm.validationStartLogBeforeEndLog'));
-      return;
-    }
-    if (startLogging && startShow && startLogging < startShow) {
-      setValidationError(t('admin.raceForm.validationStartLogNotBeforeShow'));
-      return;
-    }
-    if (endLogging && endShow && endLogging > endShow) {
-      setValidationError(t('admin.raceForm.validationEndLogNotAfterShow'));
-      return;
+    if (timeConstraintMode === 'fixed') {
+      if (startShow && endShow && startShow > endShow) {
+        setValidationError(t('admin.raceForm.validationStartShowBeforeEndShow'));
+        return;
+      }
+      if (startLogging && endLogging && startLogging > endLogging) {
+        setValidationError(t('admin.raceForm.validationStartLogBeforeEndLog'));
+        return;
+      }
+      if (startLogging && startShow && startLogging < startShow) {
+        setValidationError(t('admin.raceForm.validationStartLogNotBeforeShow'));
+        return;
+      }
+      if (endLogging && endShow && endLogging > endShow) {
+        setValidationError(t('admin.raceForm.validationEndLogNotAfterShow'));
+        return;
+      }
+    } else {
+      const offsets = {
+        startShow: Number(startShowOffsetHours),
+        endShow: Number(endShowOffsetHours),
+        startLogging: Number(startLoggingOffsetHours),
+        endLogging: Number(endLoggingOffsetHours),
+      };
+      if (Object.values(offsets).some(value => !Number.isFinite(value) || value < 0)) {
+        setValidationError(t('admin.raceForm.validationShiftOffsetNonNegative'));
+        return;
+      }
+      if (offsets.startShow > offsets.endShow) {
+        setValidationError(t('admin.raceForm.validationShiftShowOrder'));
+        return;
+      }
+      if (offsets.startLogging > offsets.endLogging) {
+        setValidationError(t('admin.raceForm.validationShiftLogOrder'));
+        return;
+      }
     }
     const badPlace = [
       [finishCoords, t('admin.raceForm.finishTitle')],
@@ -204,6 +249,11 @@ export default function RaceForm({ race = null, checkpoints = [], onSaved = null
     endShow,
     startLogging,
     endLogging,
+    timeConstraintMode,
+    startShowOffsetHours,
+    endShowOffsetHours,
+    startLoggingOffsetHours,
+    endLoggingOffsetHours,
     registrationSlug,
     registrationEnabled,
     minTeamSize,
@@ -239,10 +289,11 @@ export default function RaceForm({ race = null, checkpoints = [], onSaved = null
         bivak_2_name: bivak2Name.trim() || null,
         bivak_2_latitude: position(bivak2Coords).latitude,
         bivak_2_longitude: position(bivak2Coords).longitude,
-        start_showing_checkpoints_at: toIso(startShow),
-        end_showing_checkpoints_at: toIso(endShow),
-        start_logging_at: toIso(startLogging),
-        end_logging_at: toIso(endLogging),
+        time_constraint_mode: timeConstraintMode,
+        start_showing_offset_seconds: timeConstraintMode === 'registration_shift' ? toNullableSeconds(startShowOffsetHours) : null,
+        end_showing_offset_seconds: timeConstraintMode === 'registration_shift' ? toNullableSeconds(endShowOffsetHours) : null,
+        start_logging_offset_seconds: timeConstraintMode === 'registration_shift' ? toNullableSeconds(startLoggingOffsetHours) : null,
+        end_logging_offset_seconds: timeConstraintMode === 'registration_shift' ? toNullableSeconds(endLoggingOffsetHours) : null,
         registration_slug: registrationSlug.trim() || null,
         registration_enabled: registrationEnabled,
         min_team_size: Number(minTeamSize),
@@ -254,6 +305,13 @@ export default function RaceForm({ race = null, checkpoints = [], onSaved = null
         registration_driver_amount_cents: centsOr(registrationDriverAmountCents, race?.registration_driver_amount_cents ?? 2500),
         registration_codriver_amount_cents: centsOr(registrationCodriverAmountCents, race?.registration_codriver_amount_cents ?? 1500),
       };
+      // In registration_shift mode the absolute windows are not edited here.
+      if (timeConstraintMode === 'fixed') {
+        payload.start_showing_checkpoints_at = toIso(startShow);
+        payload.end_showing_checkpoints_at = toIso(endShow);
+        payload.start_logging_at = toIso(startLogging);
+        payload.end_logging_at = toIso(endLogging);
+      }
       let saved;
       if (isEdit) {
         saved = await adminApi.updateRace(race.id, payload);
@@ -382,31 +440,87 @@ export default function RaceForm({ race = null, checkpoints = [], onSaved = null
           <h4 className="h6 card-title mb-1">{t('admin.raceForm.sectionSchedule')}</h4>
           <p className="form-text mt-0 mb-3">{t('admin.raceForm.scheduleHelp')}</p>
           <fieldset className="mb-3">
-            <legend className="form-label fs-6 mb-1">{t('admin.raceForm.showingWindow')}</legend>
-            <div className="row g-2">
-              <div className="col-sm-6">
-                <label className="form-label small text-muted mb-1" htmlFor="race-start-showing">{t('admin.raceForm.from')}</label>
-                <input id="race-start-showing" className="form-control" type="datetime-local" value={startShow} onChange={e => setStartShow(e.target.value)} />
-              </div>
-              <div className="col-sm-6">
-                <label className="form-label small text-muted mb-1" htmlFor="race-end-showing">{t('admin.raceForm.to')}</label>
-                <input id="race-end-showing" className="form-control" type="datetime-local" value={endShow} onChange={e => setEndShow(e.target.value)} />
-              </div>
+            <legend className="form-label fs-6 mb-1">{t('admin.raceForm.timeConstraintModeLabel')}</legend>
+            <div className="form-check">
+              <input
+                id="time-constraint-mode-fixed"
+                className="form-check-input"
+                type="radio"
+                name="time-constraint-mode"
+                checked={timeConstraintMode === 'fixed'}
+                onChange={() => setTimeConstraintMode('fixed')}
+              />
+              <label className="form-check-label" htmlFor="time-constraint-mode-fixed">
+                {t('admin.raceForm.timeConstraintModeFixed')}
+              </label>
+            </div>
+            <div className="form-check">
+              <input
+                id="time-constraint-mode-shift"
+                className="form-check-input"
+                type="radio"
+                name="time-constraint-mode"
+                checked={timeConstraintMode === 'registration_shift'}
+                onChange={() => setTimeConstraintMode('registration_shift')}
+              />
+              <label className="form-check-label" htmlFor="time-constraint-mode-shift">
+                {t('admin.raceForm.timeConstraintModeRegistrationShift')}
+              </label>
             </div>
           </fieldset>
-          <fieldset>
-            <legend className="form-label fs-6 mb-1">{t('admin.raceForm.loggingWindow')}</legend>
-            <div className="row g-2">
-              <div className="col-sm-6">
-                <label className="form-label small text-muted mb-1" htmlFor="race-start-logging">{t('admin.raceForm.from')}</label>
-                <input id="race-start-logging" className="form-control" type="datetime-local" value={startLogging} onChange={e => setStartLogging(e.target.value)} />
+          {timeConstraintMode === 'fixed' ? (
+            <>
+              <fieldset className="mb-3">
+                <legend className="form-label fs-6 mb-1">{t('admin.raceForm.showingWindow')}</legend>
+                <div className="row g-2">
+                  <div className="col-sm-6">
+                    <label className="form-label small text-muted mb-1" htmlFor="race-start-showing">{t('admin.raceForm.from')}</label>
+                    <input id="race-start-showing" className="form-control" type="datetime-local" value={startShow} onChange={e => setStartShow(e.target.value)} />
+                  </div>
+                  <div className="col-sm-6">
+                    <label className="form-label small text-muted mb-1" htmlFor="race-end-showing">{t('admin.raceForm.to')}</label>
+                    <input id="race-end-showing" className="form-control" type="datetime-local" value={endShow} onChange={e => setEndShow(e.target.value)} />
+                  </div>
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend className="form-label fs-6 mb-1">{t('admin.raceForm.loggingWindow')}</legend>
+                <div className="row g-2">
+                  <div className="col-sm-6">
+                    <label className="form-label small text-muted mb-1" htmlFor="race-start-logging">{t('admin.raceForm.from')}</label>
+                    <input id="race-start-logging" className="form-control" type="datetime-local" value={startLogging} onChange={e => setStartLogging(e.target.value)} />
+                  </div>
+                  <div className="col-sm-6">
+                    <label className="form-label small text-muted mb-1" htmlFor="race-end-logging">{t('admin.raceForm.to')}</label>
+                    <input id="race-end-logging" className="form-control" type="datetime-local" value={endLogging} onChange={e => setEndLogging(e.target.value)} />
+                  </div>
+                </div>
+              </fieldset>
+            </>
+          ) : (
+            <fieldset>
+              <legend className="form-label fs-6 mb-1">{t('admin.raceForm.relativeTimingTitle')}</legend>
+              <p className="form-text mt-0 mb-2">{t('admin.raceForm.relativeTimingHint')}</p>
+              <div className="row g-2">
+                <div className="col-6 col-md-3">
+                  <label className="form-label small text-muted mb-1" htmlFor="race-start-showing-offset">{t('admin.raceForm.startShowingOffsetHours')}</label>
+                  <input id="race-start-showing-offset" className="form-control" type="number" min="0" step="0.5" value={startShowOffsetHours} onChange={e => setStartShowOffsetHours(e.target.value)} />
+                </div>
+                <div className="col-6 col-md-3">
+                  <label className="form-label small text-muted mb-1" htmlFor="race-end-showing-offset">{t('admin.raceForm.endShowingOffsetHours')}</label>
+                  <input id="race-end-showing-offset" className="form-control" type="number" min="0" step="0.5" value={endShowOffsetHours} onChange={e => setEndShowOffsetHours(e.target.value)} />
+                </div>
+                <div className="col-6 col-md-3">
+                  <label className="form-label small text-muted mb-1" htmlFor="race-start-logging-offset">{t('admin.raceForm.startLoggingOffsetHours')}</label>
+                  <input id="race-start-logging-offset" className="form-control" type="number" min="0" step="0.5" value={startLoggingOffsetHours} onChange={e => setStartLoggingOffsetHours(e.target.value)} />
+                </div>
+                <div className="col-6 col-md-3">
+                  <label className="form-label small text-muted mb-1" htmlFor="race-end-logging-offset">{t('admin.raceForm.endLoggingOffsetHours')}</label>
+                  <input id="race-end-logging-offset" className="form-control" type="number" min="0" step="0.5" value={endLoggingOffsetHours} onChange={e => setEndLoggingOffsetHours(e.target.value)} />
+                </div>
               </div>
-              <div className="col-sm-6">
-                <label className="form-label small text-muted mb-1" htmlFor="race-end-logging">{t('admin.raceForm.to')}</label>
-                <input id="race-end-logging" className="form-control" type="datetime-local" value={endLogging} onChange={e => setEndLogging(e.target.value)} />
-              </div>
-            </div>
-          </fieldset>
+            </fieldset>
+          )}
         </div>
       </section>
 

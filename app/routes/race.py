@@ -1,4 +1,5 @@
 import logging
+from datetime import timedelta
 from flask import Blueprint, jsonify, request
 from marshmallow import ValidationError
 
@@ -19,6 +20,7 @@ from app.utils import (
   RACE_PLACE_NAME_FIELDS,
   parse_datetime,
   translated_place_names,
+  utc_now,
 )
 from app.schemas import RaceCreateSchema, RaceUpdateSchema
 from app.schemas import RaceTranslationCreateSchema, RaceTranslationUpdateSchema
@@ -62,6 +64,11 @@ def serialize_race(race, name=None, description=None, race_greeting=None, places
     "end_showing_checkpoints_at": race.end_showing_checkpoints_at,
     "start_logging_at": race.start_logging_at,
     "end_logging_at": race.end_logging_at,
+    "time_constraint_mode": race.time_constraint_mode,
+    "start_showing_offset_seconds": race.start_showing_offset_seconds,
+    "end_showing_offset_seconds": race.end_showing_offset_seconds,
+    "start_logging_offset_seconds": race.start_logging_offset_seconds,
+    "end_logging_offset_seconds": race.end_logging_offset_seconds,
     "registration_slug": race.registration_slug,
     "registration_enabled": race.registration_enabled,
     "min_team_size": race.min_team_size,
@@ -94,20 +101,20 @@ def serialize_race_translation(translation):
 
 
 def validate_race_location_state(data, race=None):
-  for latitude_key, longitude_key, name in (
-    ("finish_latitude", "finish_longitude", "finish"),
-    ("bivak_1_latitude", "bivak_1_longitude", "bivak_1"),
-    ("bivak_2_latitude", "bivak_2_longitude", "bivak_2"),
-  ):
-    latitude = data.get(latitude_key)
-    longitude = data.get(longitude_key)
-    if race is not None:
-      if latitude_key not in data:
-        latitude = getattr(race, latitude_key)
-      if longitude_key not in data:
-        longitude = getattr(race, longitude_key)
-    if (latitude is None) != (longitude is None):
-      raise ValidationError({latitude_key: [f"{name} latitude and longitude must both be provided or both be omitted"]})
+    for latitude_key, longitude_key, name in (
+        ("finish_latitude", "finish_longitude", "finish"),
+        ("bivak_1_latitude", "bivak_1_longitude", "bivak_1"),
+        ("bivak_2_latitude", "bivak_2_longitude", "bivak_2"),
+    ):
+        latitude = data.get(latitude_key)
+        longitude = data.get(longitude_key)
+        if race is not None:
+            if latitude_key not in data:
+                latitude = getattr(race, latitude_key)
+            if longitude_key not in data:
+                longitude = getattr(race, longitude_key)
+        if (latitude is None) != (longitude is None):
+            raise ValidationError({latitude_key: [f"{name} latitude and longitude must both be provided or both be omitted"]})
 
 race_bp = Blueprint("race", __name__)
 race_bp.register_blueprint(checkpoints_bp, url_prefix='/<int:race_id>/checkpoints')
@@ -266,10 +273,31 @@ def create_race():
     raw_data = request.get_json(silent=True) or {}
     data = RaceCreateSchema().load(raw_data)
 
-    start_showing_checkpoints_at = parse_datetime(data['start_showing_checkpoints_at'])
-    end_showing_checkpoints_at = parse_datetime(data['end_showing_checkpoints_at'])
-    start_logging_at = parse_datetime(data['start_logging_at'])
-    end_logging_at = parse_datetime(data['end_logging_at'])
+    mode = data.get('time_constraint_mode', 'fixed')
+    start_showing_checkpoints_at = parse_datetime(data['start_showing_checkpoints_at']) if data.get('start_showing_checkpoints_at') else None
+    end_showing_checkpoints_at = parse_datetime(data['end_showing_checkpoints_at']) if data.get('end_showing_checkpoints_at') else None
+    start_logging_at = parse_datetime(data['start_logging_at']) if data.get('start_logging_at') else None
+    end_logging_at = parse_datetime(data['end_logging_at']) if data.get('end_logging_at') else None
+
+    if mode == 'fixed':
+        if not all([start_showing_checkpoints_at, end_showing_checkpoints_at, start_logging_at, end_logging_at]):
+            raise ValidationError({"time_constraint_mode": ["Fixed mode requires all four absolute window timestamps"]})
+    else:
+        now = utc_now()
+        start_show_offset = data.get('start_showing_offset_seconds')
+        end_show_offset = data.get('end_showing_offset_seconds')
+        start_log_offset = data.get('start_logging_offset_seconds')
+        end_log_offset = data.get('end_logging_offset_seconds')
+
+        if start_showing_checkpoints_at is None:
+            start_showing_checkpoints_at = now + timedelta(seconds=int(start_show_offset or 0))
+        if end_showing_checkpoints_at is None:
+            end_showing_checkpoints_at = now + timedelta(seconds=int(end_show_offset or start_show_offset or 0))
+        if start_logging_at is None:
+            start_logging_at = now + timedelta(seconds=int(start_log_offset or 0))
+        if end_logging_at is None:
+            end_logging_at = now + timedelta(seconds=int(end_log_offset or start_log_offset or 0))
+
     validate_race_location_state(data)
     # Currency and prices left out of the request take the Race model defaults.
     pricing = {
@@ -301,6 +329,11 @@ def create_race():
                     end_showing_checkpoints_at=end_showing_checkpoints_at,
                     start_logging_at=start_logging_at,
                     end_logging_at=end_logging_at,
+                    time_constraint_mode=mode,
+                    start_showing_offset_seconds=data.get('start_showing_offset_seconds'),
+                    end_showing_offset_seconds=data.get('end_showing_offset_seconds'),
+                    start_logging_offset_seconds=data.get('start_logging_offset_seconds'),
+                    end_logging_offset_seconds=data.get('end_logging_offset_seconds'),
                     registration_slug=data.get("registration_slug"),
                     registration_enabled=data.get("registration_enabled", False),
                     min_team_size=data.get("min_team_size", 1),
@@ -450,8 +483,8 @@ def update_race(race_id):
         if field in data:
             setattr(race, field, data.get(field) or None)
     for field in RACE_LOCATION_FIELDS:
-      if field in data:
-        setattr(race, field, data.get(field))
+        if field in data:
+            setattr(race, field, data.get(field))
     if 'supported_languages' in data:
         race.supported_languages = data.get('supported_languages')
     if 'default_language' in data:
@@ -480,6 +513,16 @@ def update_race(race_id):
         race.registration_driver_amount_cents = data.get('registration_driver_amount_cents')
     if 'registration_codriver_amount_cents' in data:
         race.registration_codriver_amount_cents = data.get('registration_codriver_amount_cents')
+    if 'time_constraint_mode' in data:
+        race.time_constraint_mode = data.get('time_constraint_mode')
+    if 'start_showing_offset_seconds' in data:
+        race.start_showing_offset_seconds = data.get('start_showing_offset_seconds')
+    if 'end_showing_offset_seconds' in data:
+        race.end_showing_offset_seconds = data.get('end_showing_offset_seconds')
+    if 'start_logging_offset_seconds' in data:
+        race.start_logging_offset_seconds = data.get('start_logging_offset_seconds')
+    if 'end_logging_offset_seconds' in data:
+        race.end_logging_offset_seconds = data.get('end_logging_offset_seconds')
 
     # datetime fields (accept several possible keys but prefer explicit *_at keys)
     if 'start_showing_checkpoints_at' in data:

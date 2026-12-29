@@ -267,3 +267,23 @@ def test_silent_mail_server_times_out(test_app, paid_checkout):
 
 def test_mail_uses_the_timeout_connection():
     assert type(mail).__name__ == 'TimeoutMail'
+
+
+def test_time_windows_are_saved_before_any_email_is_sent(test_client, test_app, paid_checkout, monkeypatch):
+    """In registration_shift mode the payment starts the team's own windows."""
+    with test_app.app_context():
+        race = db.session.get(Race, paid_checkout['race'])
+        race.time_constraint_mode = 'registration_shift'
+        race.start_logging_offset_seconds = 3600
+        db.session.commit()
+    seen = []
+
+    def fake_send(_message):
+        db.session.rollback()  # only what is committed survives this
+        registration = db.session.get(Registration, paid_checkout['registration'])
+        seen.append(registration.start_logging_at - registration.payment_confirmed_at)
+
+    monkeypatch.setattr('app.services.email_service.mail.send', fake_send)
+
+    assert _confirm_payment(test_client).json['message'] == 'Payment confirmed.'
+    assert seen == [timedelta(hours=1)] * 3

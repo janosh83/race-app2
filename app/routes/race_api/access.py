@@ -3,7 +3,7 @@ import logging
 from flask import jsonify
 
 from app.models import Registration
-from app.utils import utc_now
+from app.utils import get_registration_time_windows, utc_now
 
 logger = logging.getLogger(__name__)
 
@@ -21,17 +21,20 @@ def race_content_denied(race, user):
         return None
 
     team_ids = [team.id for team in user.teams or []]
-    registered = bool(team_ids) and Registration.query.filter(
+    registration = Registration.query.filter(
         Registration.race_id == race.id,
         Registration.team_id.in_(team_ids),
         Registration.payment_confirmed.is_(True),
-    ).first() is not None
-    if not registered:
+    ).first() if team_ids else None
+    if registration is None:
         logger.warning("User %s requested content of race %s without a registration", user.id, race.id)
         return jsonify({"message": "You are not registered for this race."}), 403
 
+    # The showing window is the registration's own when the race shifts
+    # windows per registration, otherwise the race's.
+    windows = get_registration_time_windows(registration, race)
     now = utc_now()
-    if not (race.start_showing_checkpoints_at <= now <= race.end_showing_checkpoints_at):
+    if not (windows['start_showing_checkpoints_at'] <= now <= windows['end_showing_checkpoints_at']):
         logger.warning("User %s requested content of race %s outside the showing window", user.id, race.id)
         return jsonify({"message": "Checkpoints and tasks for this race are not shown at this time."}), 403
 

@@ -8,7 +8,7 @@ from marshmallow import ValidationError
 from app import db
 from app.models import Race, Registration, TeamPosition, User
 from app.schemas import TeamPositionSchema
-from app.utils import to_naive_utc, utc_now, current_user_id
+from app.utils import get_registration_time_windows, to_naive_utc, utc_now, current_user_id
 
 logger = logging.getLogger(__name__)
 
@@ -84,10 +84,6 @@ def report_position(race_id):
     user = User.query.filter_by(id=current_user_id()).first_or_404()
     race = Race.query.filter_by(id=race_id).first_or_404()
 
-    now = utc_now()
-    if not (race.start_logging_at <= now <= race.end_logging_at):
-        return jsonify({"message": "Positions are only recorded while the race logging window is open."}), 403
-
     team_ids = [team.id for team in user.teams or []]
     registration = Registration.query.filter(
         Registration.race_id == race_id,
@@ -98,10 +94,15 @@ def report_position(race_id):
         logger.warning("User %s reported a position for race %s without a registration", user.id, race_id)
         return jsonify({"message": "You are not registered for this race."}), 403
 
+    windows = get_registration_time_windows(registration, race)
+    now = utc_now()
+    if not (windows['start_logging_at'] <= now <= windows['end_logging_at']):
+        return jsonify({"message": "Positions are only recorded while the race logging window is open."}), 403
+
     recorded_at = to_naive_utc(data['recorded_at']) if data['recorded_at'] else now
     # Device clocks drift; never store a fix in the future.
     recorded_at = min(recorded_at, now)
-    if recorded_at < now - MAX_FIX_AGE or recorded_at < race.start_logging_at:
+    if recorded_at < now - MAX_FIX_AGE or recorded_at < windows['start_logging_at']:
         return jsonify({"stored": False, "reason": "stale"}), 200
 
     recent = TeamPosition.query.filter(

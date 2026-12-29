@@ -9,7 +9,7 @@ from app.models import Race, Registration, RegistrationPaymentAttempt, Team
 from app.routes.admin import admin_required
 from app.services.stripe_service import create_registration_checkout_session
 from app.services.stripe_service import get_checkout_session_payment_state
-from app.utils import registration_mode as _registration_mode, utc_now
+from app.utils import registration_mode as _registration_mode, stamp_registration_time_windows, utc_now
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +47,8 @@ def _sync_registration_payment_state(registration, race):
         registration.payment_confirmed = False
         registration.payment_confirmed_at = None
         registration.stripe_session_id = None
+    # Registration-shifted races time each team from its payment confirmation.
+    stamp_registration_time_windows(registration, race)
 
 
 def _resolve_assignee_member(team, payload, payment_type):

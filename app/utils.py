@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from math import radians, sin, cos, sqrt, atan2
 from dateutil import parser
 from flask_jwt_extended import get_jwt_identity
@@ -237,6 +237,87 @@ def translated_place_names(source, translation=None):
 def registration_mode(race):
     """Return race registration mode as 'team' or 'individual'."""
     return 'team' if race and race.allow_team_registration else 'individual'
+
+
+TIME_WINDOW_FIELDS = (
+    'start_showing_checkpoints_at',
+    'end_showing_checkpoints_at',
+    'start_logging_at',
+    'end_logging_at',
+)
+
+
+def _race_time_windows(race):
+    return {field: getattr(race, field, None) for field in TIME_WINDOW_FIELDS}
+
+
+def _shifted_time_windows(race, anchor):
+    """Windows of a registration-shifted race for a registration paid at `anchor`.
+
+    Each window starts at the race's offset (seconds) after `anchor`. A race with
+    no offsets set uses its absolute windows' offsets from its start of logging.
+    A window whose offset is missing keeps the race's absolute value.
+    """
+    race_windows = _race_time_windows(race)
+    offsets = {
+        'start_showing_checkpoints_at': getattr(race, 'start_showing_offset_seconds', None),
+        'end_showing_checkpoints_at': getattr(race, 'end_showing_offset_seconds', None),
+        'start_logging_at': getattr(race, 'start_logging_offset_seconds', None),
+        'end_logging_at': getattr(race, 'end_logging_offset_seconds', None),
+    }
+    if all(offset is None for offset in offsets.values()):
+        base = race_windows['start_logging_at']
+        if not base:
+            return race_windows
+        offsets = {
+            field: int((value - base).total_seconds()) if value is not None else None
+            for field, value in race_windows.items()
+        }
+
+    return {
+        field: anchor + timedelta(seconds=int(offsets[field])) if offsets[field] is not None else race_windows[field]
+        for field in TIME_WINDOW_FIELDS
+    }
+
+
+def is_registration_shift(race):
+    return getattr(race, 'time_constraint_mode', 'fixed') == 'registration_shift'
+
+
+def get_registration_time_windows(registration, race=None):
+    """Return the time windows that apply to `registration`.
+
+    In 'fixed' mode (every race created before per-registration windows existed)
+    all teams share the race's windows, whatever the registration stores. In
+    'registration_shift' mode the windows stamped on the registration at payment
+    win; without them they are computed from the payment confirmation time.
+    """
+    race_windows = _race_time_windows(race)
+    if not registration or not is_registration_shift(race):
+        return race_windows
+
+    stored = {field: getattr(registration, field, None) for field in TIME_WINDOW_FIELDS}
+    if any(stored.values()):
+        return {field: stored[field] or race_windows[field] for field in TIME_WINDOW_FIELDS}
+
+    anchor = getattr(registration, 'payment_confirmed_at', None)
+    if not anchor:
+        return race_windows
+    return _shifted_time_windows(race, anchor)
+
+
+def stamp_registration_time_windows(registration, race):
+    """Store the registration's own windows when its payment is confirmed.
+
+    Registration-shifted races get windows computed from the payment time, so a
+    later change of the race's offsets doesn't move teams that already paid.
+    Other registrations store nothing and follow the race's windows.
+    """
+    windows = {field: None for field in TIME_WINDOW_FIELDS}
+    if race is not None and is_registration_shift(race) and registration.payment_confirmed_at:
+        windows = _shifted_time_windows(race, registration.payment_confirmed_at)
+    for field, value in windows.items():
+        setattr(registration, field, value)
 
 
 def _normalize_lang(language):

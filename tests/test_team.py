@@ -1584,3 +1584,37 @@ def test_get_checkout_receipt_url_accepts_stripe_object(monkeypatch):
     result = get_checkout_receipt_url(session_object=StripeLikeObject({"payment_intent": "pi_test_1"}), secret_key="sk_test_1")
 
     assert result == "https://pay.stripe.com/receipts/test"
+
+def test_mark_payment_stamps_windows_only_for_registration_shift_race(test_client, add_test_data, admin_auth_headers, test_app):
+    """Paying for a registration_shift race times the team from the payment; unmarking clears it."""
+    with test_app.app_context():
+        race = Race.query.filter_by(id=1).first()
+        race.time_constraint_mode = 'registration_shift'
+        race.start_showing_offset_seconds = 0
+        race.end_showing_offset_seconds = 48 * 3600
+        race.start_logging_offset_seconds = 3600
+        race.end_logging_offset_seconds = 24 * 3600
+        db.session.commit()
+
+    response = test_client.post("/api/team/race/1/", json={"team_id": 1, "race_category_id": 1}, headers=admin_auth_headers)
+    assert response.status_code == 201
+
+    def mark(confirmed):
+        return test_client.patch(
+            "/api/race/1/team/1/payments/mark/",
+            json={"payment_type": "team", "confirmed": confirmed},
+            headers=admin_auth_headers,
+        )
+
+    assert mark(True).status_code == 200
+    with test_app.app_context():
+        registration = Registration.query.filter_by(race_id=1, team_id=1).first()
+        paid_at = registration.payment_confirmed_at
+        assert registration.start_logging_at == paid_at + timedelta(hours=1)
+        assert registration.end_logging_at == paid_at + timedelta(hours=24)
+        assert registration.end_showing_checkpoints_at == paid_at + timedelta(hours=48)
+
+    assert mark(False).status_code == 200
+    with test_app.app_context():
+        registration = Registration.query.filter_by(race_id=1, team_id=1).first()
+        assert registration.start_logging_at is None

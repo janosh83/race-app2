@@ -93,6 +93,36 @@ describe('RaceForm', () => {
     }));
   });
 
+  it('saves offsets instead of absolute windows for a registration-shifted race', async () => {
+    render(<RaceForm race={race} />);
+
+    fireEvent.click(screen.getByLabelText('Registration-based shift'));
+    expect(screen.queryByLabelText('Start logging after registration (hours)')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Start showing after registration (hours)'), { target: { value: '0' } });
+    fireEvent.change(screen.getByLabelText('End showing after registration (hours)'), { target: { value: '48' } });
+    fireEvent.change(screen.getByLabelText('Start logging after registration (hours)'), { target: { value: '1.5' } });
+    fireEvent.change(screen.getByLabelText('End logging after registration (hours)'), { target: { value: '24' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(adminApi.updateRace).toHaveBeenCalled());
+    const payload = adminApi.updateRace.mock.calls.at(-1)[1];
+    expect(payload).toMatchObject({
+      time_constraint_mode: 'registration_shift',
+      start_showing_offset_seconds: 0,
+      end_showing_offset_seconds: 48 * 3600,
+      start_logging_offset_seconds: 5400,
+      end_logging_offset_seconds: 24 * 3600,
+    });
+    expect(payload).not.toHaveProperty('start_logging_at');
+  });
+
+  it('blocks saving when a shift window ends before it starts', () => {
+    render(<RaceForm race={{ ...race, time_constraint_mode: 'registration_shift', start_logging_offset_seconds: 7200, end_logging_offset_seconds: 3600, start_showing_offset_seconds: 0, end_showing_offset_seconds: 7200 }} />);
+
+    expect(screen.getByLabelText('End logging after registration (hours)')).toHaveValue(1);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
   it('saves the contact email and note shown in registration emails', async () => {
     render(<RaceForm race={{ ...race, contact_email: 'old@example.com', contact_note: 'Old note' }} />);
 

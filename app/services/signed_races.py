@@ -6,7 +6,7 @@ from sqlalchemy.orm import selectinload
 
 from app import db
 from app.models import Race, RaceCategory, Registration, Team, User, team_members
-from app.utils import resolve_language, translated_place_names
+from app.utils import get_registration_time_windows, resolve_language, translated_place_names
 
 
 def signed_races_for_user(user_id):
@@ -15,6 +15,7 @@ def signed_races_for_user(user_id):
     names are in the user's language when the race has them translated."""
     rows = (
         db.session.query(
+            Registration,
             Race.id.label("race_id"),
             Team.id.label("team_id"),
             Team.name.label("team_name"),
@@ -35,7 +36,6 @@ def signed_races_for_user(user_id):
             Race.start_logging_at,
             Race.end_logging_at,
         )
-        .select_from(Registration)
         .join(Race, Registration.race_id == Race.id)
         .join(Team, Registration.team_id == Team.id)
         .join(RaceCategory, Registration.race_category_id == RaceCategory.id)
@@ -78,6 +78,8 @@ def signed_races_for_user(user_id):
     result = []
     for row in rows:
         places = place_names(row)
+        # Per-registration windows; fixed-mode races fall back to the race's own.
+        windows = get_registration_time_windows(row.Registration, races.get(row.race_id))
         result.append({
             "race_id": row.race_id,
             "team_id": row.team_id,
@@ -95,9 +97,9 @@ def signed_races_for_user(user_id):
             "bivak_2_name": places["bivak_2_name"],
             "bivak_2_latitude": row.bivak_2_latitude,
             "bivak_2_longitude": row.bivak_2_longitude,
-            "start_showing_checkpoints": row.start_showing_checkpoints_at,
-            "end_showing_checkpoints": row.end_showing_checkpoints_at,
-            "start_logging": row.start_logging_at,
-            "end_logging": row.end_logging_at,
+            "start_showing_checkpoints": windows['start_showing_checkpoints_at'],
+            "end_showing_checkpoints": windows['end_showing_checkpoints_at'],
+            "start_logging": windows['start_logging_at'],
+            "end_logging": windows['end_logging_at'],
         })
     return result
