@@ -996,5 +996,83 @@
     "discard": "Verwerfen",
     "confirmDiscard": "„{{title}}“ samt Foto verwerfen? Das lässt sich nicht rückgängig machen.",
     "confirmLogout": "Noch nicht gesendet: {{count}}. Die Einträge bleiben auf diesem Handy und werden erst nach erneuter Anmeldung hier gesendet. Trotzdem abmelden?"
+  },
+  "help": {
+    "title": "Hilfe",
+    "back": "Zurück",
+    "hint": "iPhone: Fügen Sie die App vor dem Rennen zum Home-Bildschirm hinzu und melden Sie sich dort an.",
+    "hintLink": "So geht es",
+    "hintClose": "Schließen",
+    "contact": "Kontakt",
+    "contactEmpty": "Den Kontakt zum Veranstalter finden Sie in Ihrer Registrierungs-E-Mail.",
+    "sections": {
+      "iphone": {
+        "title": "Installation auf dem iPhone",
+        "steps": [
+          "Öffnen Sie die Adresse der App in Safari.",
+          "Tippen Sie auf die Teilen-Taste (Quadrat mit Pfeil). In neueren iOS-Versionen kann sie sich hinter der Taste ••• befinden.",
+          "Wählen Sie „Zum Home-Bildschirm“. Falls das Öffnen als Web-App angeboten wird, lassen Sie es eingeschaltet.",
+          "Öffnen Sie die App über das neue Symbol und melden Sie sich dort an."
+        ],
+        "note": "Verwenden Sie ab dann immer das Symbol. Symbol und Safari sind für das iPhone zwei getrennte Apps: Jede hat ihre eigene Anmeldung, gespeicherte Checkpoints und nicht gesendete Besuche. Links aus E-Mails öffnen Safari, nicht das Symbol."
+      },
+      "android": {
+        "title": "Installation auf Android",
+        "steps": [
+          "Öffnen Sie die Adresse der App in Chrome.",
+          "Öffnen Sie das Menü ⋮ und wählen Sie „Zum Startbildschirm hinzufügen“ oder „App installieren“.",
+          "Öffnen Sie die App über das neue Symbol und prüfen Sie, ob Sie angemeldet sind."
+        ],
+        "note": "Verwenden Sie während des ganzen Rennens denselben Browser oder dasselbe Symbol."
+      },
+      "before": {
+        "title": "Vor dem Rennen",
+        "steps": [
+          "Melden Sie sich an, solange Sie Verbindung haben.",
+          "Wenn Sie für mehrere Rennen angemeldet sind, wählen Sie Ihres unter „$t(nav.myRaces)“.",
+          "Sobald die Checkpoints angezeigt werden, öffnen Sie die App mit Verbindung. Sie speichert Checkpoints und Aufgaben auf dem Handy.",
+          "Warten Sie auf die Meldung, dass sie für die Nutzung ohne Verbindung gespeichert sind.",
+          "Erlauben Sie den Zugriff auf den Standort, wenn das Handy danach fragt.",
+          "Laden Sie das Handy auf und nehmen Sie eine Powerbank mit."
+        ]
+      },
+      "log": {
+        "title": "Besuche und Aufgaben protokollieren",
+        "steps": [
+          "Öffnen Sie „$t(nav.map)“ oder „$t(nav.checkpoints)“ und wählen Sie den Checkpoint, an dem Sie sind.",
+          "Fügen Sie ein Foto hinzu, wenn Sie möchten oder der Veranstalter es verlangt.",
+          "Tippen Sie auf „$t(map.logVisit)“.",
+          "Für Aufgaben öffnen Sie „$t(nav.tasks)“, wählen die Aufgabe und tippen auf „$t(tasks.markCompleted)“."
+        ],
+        "note": "Ein Besuch zählt für das ganze Team, es genügt also, wenn eine Person ihn protokolliert. Bei einem Fehler öffnen Sie den Checkpoint erneut und wählen „$t(map.deleteVisit)“. Mit dem Stern markieren Sie Checkpoints, die Sie besuchen möchten; das ganze Team sieht sie."
+      },
+      "offline": {
+        "title": "Ohne Verbindung",
+        "steps": [
+          "Protokollieren Sie Besuche und Aufgaben wie gewohnt. Sie werden auf dem Handy gespeichert und mit „$t(offline.waitingToSend)“ markiert.",
+          "Wenn Sie wieder Verbindung haben, öffnen Sie die App und lassen sie einen Moment offen. Alles wird automatisch gesendet.",
+          "Prüfen Sie vor dem Ende der Protokollierung, dass nichts mehr auf den Versand wartet."
+        ],
+        "note": "Besuche, die nach dem Ende der Protokollierung ankommen, werden nicht angenommen. Ohne Verbindung sehen Sie weder den Kartenhintergrund noch die Rangliste und können weder Favoriten ändern noch bereits gesendete Besuche löschen. Melden Sie sich nicht ab und löschen Sie keine Browserdaten, solange etwas auf den Versand wartet."
+      },
+      "location": {
+        "title": "Standort",
+        "steps": [
+          "iPhone: Einstellungen → Datenschutz & Sicherheit → Ortungsdienste → Safari-Websites → „Beim Verwenden der App“.",
+          "Android: In den Einstellungen muss der Standort eingeschaltet sein. In Chrome tippen Sie auf das Symbol links neben der Adresse, dann Berechtigungen → Standort.",
+          "Öffnen Sie die App erneut."
+        ],
+        "note": "Ihr Standort wird auf der Karte angezeigt und mit jedem Besuch gespeichert, damit die Veranstalter ihn prüfen können. Solange die Protokollierung offen ist und Sie die App geöffnet haben, wird er auch regelmäßig an die Veranstalter gesendet. Besuche können Sie auch ohne Standortzugriff protokollieren."
+      },
+      "login": {
+        "title": "Ich kann mich nicht anmelden",
+        "steps": [
+          "Verwenden Sie die E-Mail-Adresse, mit der Sie registriert wurden.",
+          "Wenn Sie Ihr Passwort nicht kennen, tippen Sie auf der Anmeldeseite auf „$t(auth.login.forgotLink)“. Wir senden Ihnen dann einen Link zum Festlegen eines neuen.",
+          "Falls die E-Mail nicht ankommt, sehen Sie im Spam-Ordner nach."
+        ],
+        "note": "Für die Anmeldung ist eine Verbindung nötig, melden Sie sich daher vor dem Rennen an."
+      }
+    }
   }
 }

@@ -167,6 +167,21 @@ def test_get_signed_races_includes_team_name_and_members(test_client, add_test_d
     assert all(set(member) == {"id", "name"} for race in signed_races for member in race["team_members"])
 
 
+def test_get_signed_races_includes_contact(test_client, test_app, add_test_data, monkeypatch):
+    """The race's own contact, or the deployment's when the race has none."""
+    monkeypatch.setitem(test_app.config, "SUPPORT_EMAIL", "support@example.com")
+    race = db.session.get(Race, 1)
+    race.contact_email = "spring@example.com"
+    race.contact_note = "Call the organiser."
+    db.session.commit()
+
+    response = test_client.post("/auth/login/", json={"email": "user1@example.com", "password": "password"})
+    by_race = {race["race_id"]: race for race in response.json["signed_races"]}
+
+    assert (by_race[1]["contact_email"], by_race[1]["contact_note"]) == ("spring@example.com", "Call the organiser.")
+    assert (by_race[2]["contact_email"], by_race[2]["contact_note"]) == ("support@example.com", None)
+
+
 def test_login_signed_races_include_team(test_client, add_test_data):
     """Login returns the same signed-races shape, team included."""
     response = test_client.post("/auth/login/", json={"email": "user2@example.com", "password": "password"})

@@ -16,3 +16,8 @@
   font-weight: 700;
   color: #000;
 }
+
+.install-hint-card {
+  width: 100%;
+  max-width: 400px;
+}

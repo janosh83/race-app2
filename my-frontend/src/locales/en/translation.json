@@ -996,5 +996,83 @@
     "discard": "Discard",
     "confirmDiscard": "Discard “{{title}}” and its photo? This can't be undone.",
     "confirmLogout": "Not sent yet: {{count}}. They stay in this phone and are sent only after you log in here again. Log out anyway?"
+  },
+  "help": {
+    "title": "Help",
+    "back": "Back",
+    "hint": "iPhone: before the race, add the app to your home screen and log in there.",
+    "hintLink": "Show me how",
+    "hintClose": "Close",
+    "contact": "Contact",
+    "contactEmpty": "You will find the contact for the organiser in your registration email.",
+    "sections": {
+      "iphone": {
+        "title": "Installing on iPhone",
+        "steps": [
+          "Open the app's address in Safari.",
+          "Tap the Share button (a square with an arrow). In newer iOS versions it may be hidden behind the ••• button.",
+          "Choose “Add to Home Screen”. If you see “Open as Web App”, leave it on.",
+          "Open the app from the new icon and log in there."
+        ],
+        "note": "From then on, always use the icon. The icon and Safari are two separate apps for the iPhone: each has its own login, saved checkpoints and unsent visits. Links in emails open Safari, not the icon."
+      },
+      "android": {
+        "title": "Installing on Android",
+        "steps": [
+          "Open the app's address in Chrome.",
+          "Open the ⋮ menu and choose “Add to Home screen” or “Install app”.",
+          "Open the app from the new icon and check that you are logged in."
+        ],
+        "note": "Use the same browser or icon for the whole race."
+      },
+      "before": {
+        "title": "Before the race",
+        "steps": [
+          "Log in while you still have a connection.",
+          "If you are registered for more races, choose yours in “$t(nav.myRaces)”.",
+          "As soon as checkpoints are shown, open the app with a connection. It saves checkpoints and tasks in your phone.",
+          "Wait for the message that they are saved for use without a connection.",
+          "Allow location access when the phone asks for it.",
+          "Charge your phone and take a power bank."
+        ]
+      },
+      "log": {
+        "title": "Logging visits and tasks",
+        "steps": [
+          "Open “$t(nav.map)” or “$t(nav.checkpoints)” and choose the checkpoint you are at.",
+          "Add a photo if you want or if the organiser asks for it.",
+          "Tap “$t(map.logVisit)”.",
+          "For tasks, open “$t(nav.tasks)”, choose the task and tap “$t(tasks.markCompleted)”."
+        ],
+        "note": "A visit counts for the whole team, so one of you is enough. If you make a mistake, open the checkpoint again and choose “$t(map.deleteVisit)”. Tap the star to mark checkpoints your team plans to visit; the whole team sees them."
+      },
+      "offline": {
+        "title": "Without a connection",
+        "steps": [
+          "Log visits and tasks as usual. They are saved in your phone and marked “$t(offline.waitingToSend)”.",
+          "When you have a connection again, open the app and leave it open for a moment. Everything is sent on its own.",
+          "Before logging closes, check that nothing is waiting to be sent."
+        ],
+        "note": "Visits that arrive after logging closes are not accepted. Without a connection you can't see the map background or the standings, change favourites, or delete visits that were already sent. Don't log out and don't delete browser data while something is waiting."
+      },
+      "location": {
+        "title": "Location",
+        "steps": [
+          "iPhone: Settings → Privacy & Security → Location Services → Safari Websites → “While Using the App”.",
+          "Android: Settings → Location must be on. In Chrome, tap the icon to the left of the address, then Permissions → Location.",
+          "Reopen the app."
+        ],
+        "note": "Your location is shown on the map and saved with each visit, so organisers can check it. While logging is open and you have the app open, it is also sent to the organisers regularly. You can log visits without location access too."
+      },
+      "login": {
+        "title": "I can't log in",
+        "steps": [
+          "Use the email address you were registered with.",
+          "If you don't know your password, tap “$t(auth.login.forgotLink)” on the login screen and we will send you a link to set a new one.",
+          "If the email doesn't arrive, check your spam folder."
+        ],
+        "note": "Logging in needs a connection, so do it before the race."
+      }
+    }
   }
 }

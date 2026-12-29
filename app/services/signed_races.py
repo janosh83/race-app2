@@ -2,11 +2,14 @@
 
 Shared by login and GET /user/signed-races so both return the same shape.
 """
+from flask import current_app
 from sqlalchemy.orm import selectinload
 
 from app import db
 from app.models import Race, RaceCategory, Registration, Team, User, team_members
-from app.utils import get_registration_time_windows, resolve_language, translated_place_names
+from app.utils import (
+    get_registration_time_windows, resolve_language, resolve_race_contact_note, translated_place_names,
+)
 
 
 def signed_races_for_user(user_id):
@@ -78,8 +81,9 @@ def signed_races_for_user(user_id):
     result = []
     for row in rows:
         places = place_names(row)
+        race = races.get(row.race_id)
         # Per-registration windows; fixed-mode races fall back to the race's own.
-        windows = get_registration_time_windows(row.Registration, races.get(row.race_id))
+        windows = get_registration_time_windows(row.Registration, race)
         result.append({
             "race_id": row.race_id,
             "team_id": row.team_id,
@@ -101,5 +105,8 @@ def signed_races_for_user(user_id):
             "end_showing_checkpoints": windows['end_showing_checkpoints_at'],
             "start_logging": windows['start_logging_at'],
             "end_logging": windows['end_logging_at'],
+            # Same contact as in the registration email.
+            "contact_email": race.contact_email or current_app.config.get('SUPPORT_EMAIL') or None,
+            "contact_note": resolve_race_contact_note(race, resolve_language(race, user)),
         })
     return result

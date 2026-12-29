@@ -406,6 +406,14 @@ def get_signed_races():
                         type: string
                         format: date-time
                         description: When to stop accepting checkpoint/task logs
+                      contact_email:
+                        type: string
+                        nullable: true
+                        description: Who to ask about the race; the deployment's SUPPORT_EMAIL when the race has none
+                      contact_note:
+                        type: string
+                        nullable: true
+                        description: Extra contact line, in the user's language when translated
       401:
         description: Missing or invalid authentication token
     """

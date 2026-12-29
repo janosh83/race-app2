@@ -8,6 +8,7 @@ import { APP_NAME } from '../../utils/brand';
 import { initialsOf, readStoredUser } from '../../utils/currentUser';
 import { logger } from '../../utils/logger';
 import { logoutKeepingUnsentLogs } from '../../utils/logout';
+import InstallHint from '../InstallHint';
 import LanguageSwitcher from '../LanguageSwitcher';
 import OfflineStatus from '../OfflineStatus';
 
@@ -179,6 +180,9 @@ function RaceLayout() {
                   </li>
                 </>
               )}
+              <li className="nav-item">
+                <button className="nav-link btn btn-link" onClick={() => navigateTo('/help')}>{t('help.title')}</button>
+              </li>
             </ul>
             <ul className="navbar-nav ms-auto">
               <li className="nav-item d-flex align-items-center me-lg-2 py-1 py-lg-0">
@@ -217,6 +221,7 @@ function RaceLayout() {
           </div>
         )}
         <OfflineStatus onResize={measureNav} />
+        <InstallHint className="race-navbar-notice" linkClassName="btn btn-link btn-sm race-navbar-notice-link" onResize={measureNav} />
       </nav>
       <div
         className="container mt-4"

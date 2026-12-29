@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 
 import { useTime } from '../contexts/TimeContext';
 import { authApi } from '../services/authApi';
 import { logger } from '../utils/logger';
 
 import AuthBrand from './AuthBrand';
+import InstallHint from './InstallHint';
 import LanguageSwitcher from './LanguageSwitcher';
 
 function Login() {
@@ -61,6 +63,7 @@ function Login() {
     return (
         <div className="container d-flex flex-column align-items-center justify-content-center min-vh-100 py-4 px-3">
             <AuthBrand />
+            <InstallHint className="alert alert-info install-hint-card" />
             <div className="card p-4 shadow" style={{ maxWidth: '400px', width: '100%' }}>
                 <div className="d-flex justify-content-between align-items-center mb-4">
                     <h2 className="mb-0">{t('auth.login.title')}</h2>
@@ -99,6 +102,9 @@ function Login() {
                         <a href="/forgot-password" className="text-decoration-none">
                             {t('auth.login.forgotLink')}
                         </a>
+                    </div>
+                    <div className="text-center mt-2">
+                        <Link to="/help" className="text-decoration-none">{t('help.title')}</Link>
                     </div>
                 </form>
             </div>

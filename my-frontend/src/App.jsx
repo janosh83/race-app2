@@ -8,6 +8,7 @@ import Login from './components/Login';
 import ActiveRacePage from './components/Pages/ActiveRacePage';
 import AdminPage from './components/Pages/AdminPage';
 import CheckpointsPage from './components/Pages/CheckpointsPage';
+import HelpPage from './components/Pages/HelpPage';
 import MapPage from './components/Pages/MapPage';
 import PublicRegistrationPage from './components/Pages/PublicRegistrationPage';
 import StandingsPage from './components/Pages/StandingsPage';
@@ -163,6 +164,9 @@ function App() {
               <PublicRegistrationPage />
             </LogOnce>
           } />
+
+          {/* Help - for everyone, also before logging in */}
+          <Route path="/help" element={<HelpPage />} />
 
           {/* Race routes - requires authentication */}
           <Route path="/race" element={

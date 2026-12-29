@@ -1,0 +1,41 @@
+.help-page {
+  max-width: 720px;
+}
+
+.help-section {
+  margin-bottom: 8px;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 8px;
+  background-color: #fff;
+}
+
+.help-section > summary {
+  padding: 12px 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.help-section[open] > summary {
+  color: var(--brand-accent);
+}
+
+.help-section-body {
+  padding: 0 16px 14px;
+}
+
+.help-section-body ol {
+  margin-bottom: 0;
+  padding-left: 1.3rem;
+}
+
+.help-section-body li {
+  margin-bottom: 6px;
+}
+
+.help-section-note {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background-color: var(--brand-accent-subtle);
+}
+

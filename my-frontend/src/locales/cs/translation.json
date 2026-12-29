@@ -993,11 +993,89 @@
     "pending": "Čeká na odeslání: {{count}}.",
     "sendBefore": "Otevřete aplikaci s připojením před {{time}}.",
     "sendNow": "Odeslat",
-    "ready": "✓ Stanoviště a úkoly jsou uložené pro použití bez připojení.",
+    "ready": "✓ Checkpointy a úkoly jsou uložené pro použití bez připojení.",
     "refused": "„{{title}}“ nebylo přijato: {{message}}",
     "tryAgain": "Zkusit znovu",
     "discard": "Zahodit",
     "confirmDiscard": "Zahodit „{{title}}“ včetně fotky? Nelze to vrátit.",
     "confirmLogout": "Zatím neodesláno: {{count}}. Záznamy zůstanou v tomto telefonu a odešlou se, až se tu znovu přihlásíte. Přesto se odhlásit?"
+  },
+  "help": {
+    "title": "Nápověda",
+    "back": "Zpět",
+    "hint": "iPhone: před závodem si přidejte aplikaci na plochu a přihlaste se v ní.",
+    "hintLink": "Ukázat jak",
+    "hintClose": "Zavřít",
+    "contact": "Kontakt",
+    "contactEmpty": "Kontakt na pořadatele najdete v e-mailu o registraci.",
+    "sections": {
+      "iphone": {
+        "title": "Instalace na iPhone",
+        "steps": [
+          "Otevřete adresu aplikace v Safari.",
+          "Klepněte na tlačítko Sdílet (čtvereček se šipkou). V novějších verzích iOS může být schované pod tlačítkem •••.",
+          "Zvolte „Přidat na plochu“. Pokud se nabízí otevírání jako webová aplikace, nechte ho zapnuté.",
+          "Otevřete aplikaci z nové ikony a přihlaste se v ní."
+        ],
+        "note": "Od té chvíle používejte vždy ikonu. Ikona a Safari jsou pro iPhone dvě samostatné aplikace: každá má vlastní přihlášení, uložené checkpointy i neodeslané návštěvy. Odkazy z e-mailů se otevírají v Safari, ne v ikoně."
+      },
+      "android": {
+        "title": "Instalace na Android",
+        "steps": [
+          "Otevřete adresu aplikace v prohlížeči Chrome.",
+          "Otevřete nabídku ⋮ a zvolte „Přidat na plochu“ nebo „Nainstalovat aplikaci“.",
+          "Otevřete aplikaci z nové ikony a zkontrolujte, že jste přihlášeni."
+        ],
+        "note": "Po celý závod používejte stejný prohlížeč nebo ikonu."
+      },
+      "before": {
+        "title": "Před závodem",
+        "steps": [
+          "Přihlaste se, dokud máte připojení.",
+          "Pokud jste přihlášeni na více závodů, vyberte ten svůj v „$t(nav.myRaces)“.",
+          "Jakmile se checkpointy zobrazí, otevřete aplikaci s připojením. Uloží checkpointy a úkoly do telefonu.",
+          "Počkejte na zprávu, že jsou uložené pro použití bez připojení.",
+          "Povolte přístup k poloze, až se telefon zeptá.",
+          "Nabijte telefon a vezměte si powerbanku."
+        ]
+      },
+      "log": {
+        "title": "Logování návštěv a úkolů",
+        "steps": [
+          "Otevřete „$t(nav.map)“ nebo „$t(nav.checkpoints)“ a vyberte checkpoint, na kterém jste.",
+          "Přidejte fotku, pokud chcete nebo pokud ji pořadatel vyžaduje.",
+          "Klepněte na „$t(map.logVisit)“.",
+          "U úkolů otevřete „$t(nav.tasks)“, vyberte úkol a klepněte na „$t(tasks.markCompleted)“."
+        ],
+        "note": "Návštěva platí pro celý tým, stačí tedy, když ji zaloguje jeden z vás. Když se spletete, otevřete checkpoint znovu a zvolte „$t(map.deleteVisit)“. Hvězdičkou si označíte checkpointy, které chcete navštívit; uvidí je celý tým."
+      },
+      "offline": {
+        "title": "Bez připojení",
+        "steps": [
+          "Logujte návštěvy a úkoly jako obvykle. Uloží se do telefonu a označí se „$t(offline.waitingToSend)“.",
+          "Až budete mít znovu připojení, otevřete aplikaci a nechte ji chvíli otevřenou. Vše se odešle samo.",
+          "Než se logování uzavře, zkontrolujte, že na odeslání nic nečeká."
+        ],
+        "note": "Návštěvy, které dorazí po uzavření logování, se nepřijmou. Bez připojení neuvidíte mapový podklad ani pořadí a nemůžete měnit oblíbené ani mazat už odeslané návštěvy. Dokud něco čeká na odeslání, neodhlašujte se a nemažte data prohlížeče."
+      },
+      "location": {
+        "title": "Poloha",
+        "steps": [
+          "iPhone: Nastavení → Soukromí a zabezpečení → Polohové služby → Weby v Safari → „Při používání aplikace“.",
+          "Android: v Nastavení musí být zapnutá Poloha. V Chromu klepněte na ikonu vlevo od adresy, pak Oprávnění → Poloha.",
+          "Otevřete aplikaci znovu."
+        ],
+        "note": "Poloha se zobrazuje na mapě a ukládá se ke každé návštěvě, aby ji pořadatelé mohli ověřit. Když je logování otevřené a máte aplikaci otevřenou, posílá se také průběžně pořadatelům. Návštěvy můžete logovat i bez přístupu k poloze."
+      },
+      "login": {
+        "title": "Nemohu se přihlásit",
+        "steps": [
+          "Použijte e-mail, se kterým jste byli registrováni.",
+          "Pokud neznáte heslo, klepněte na přihlašovací obrazovce na „$t(auth.login.forgotLink)“ a pošleme vám odkaz pro nastavení nového.",
+          "Pokud e-mail nedorazí, zkontrolujte složku se spamem."
+        ],
+        "note": "K přihlášení je potřeba připojení, přihlaste se proto před závodem."
+      }
+    }
   }
 }

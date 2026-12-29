@@ -101,6 +101,8 @@ my-frontend/
 - Not available offline: background map tiles, favourites, deleting visits that were already sent, standings.
 - Racers should add the app to the home screen and log in **there**: phones are less likely to delete its data, and on iOS its storage is separate from Safari's.
 
+The in-app help (`/help`, linked from the menu and the login screen) explains this to racers in all three languages; iPhone users who haven't added the app to the home screen get a notice linking to it. Keep the `help` texts in `src/locales` in step with the app.
+
 Code: `src/serviceWorker.js` (the app itself; production build only, `vite.config.mjs` writes `dist/sw.js`), `src/utils/offline*.js` (saved content and unsent logs in IndexedDB), `src/components/OfflineStatus.jsx` (download, sending, notices).
 
 ## 3) Development setup
