@@ -189,159 +189,28 @@ describe('Standings Component', () => {
     });
   });
 
-  describe('Ranking calculation', () => {
-    test('ranks teams by total points descending', async () => {
-      localStorage.setItem('activeRace', JSON.stringify({ race_id: 1 }));
-      const mockResults = [
-        {
-          team: 'Team C',
-          total_points: 50,
-          points_for_checkpoints: 30,
-          points_for_tasks: 20,
-        },
-        {
-          team: 'Team A',
-          total_points: 80,
-          points_for_checkpoints: 50,
-          points_for_tasks: 30,
-        },
-        {
-          team: 'Team B',
-          total_points: 60,
-          points_for_checkpoints: 40,
-          points_for_tasks: 20,
-        },
-      ];
-      raceApi.getResults.mockResolvedValue(mockResults);
-
-      render(<Standings />);
-
-      await waitFor(() => {
-        const rows = screen.getAllByRole('row');
-        // Skip header row, check data rows
-        expect(rows[1]).toHaveTextContent('1'); // Rank
-        expect(rows[1]).toHaveTextContent('Team A'); // Highest points
-        expect(rows[2]).toHaveTextContent('2');
-        expect(rows[2]).toHaveTextContent('Team B');
-        expect(rows[3]).toHaveTextContent('3');
-        expect(rows[3]).toHaveTextContent('Team C'); // Lowest points
-      });
+  describe('Ranking', () => {
+    // Ranked by the server; it doesn't send other teams' points.
+    const ranked = (team, from, to = from) => ({
+      team, position_from: from, position_to: to, points_for_checkpoints: null, points_for_tasks: null, total_points: null,
     });
+    const rowTexts = () => screen.getAllByRole('row').slice(1).map(row => row.textContent);
 
-    test('uses checkpoint points as tiebreaker', async () => {
+    test('lists teams by the place from the server, shared places by name', async () => {
       localStorage.setItem('activeRace', JSON.stringify({ race_id: 1 }));
-      const mockResults = [
-        {
-          team: 'Team A',
-          total_points: 80,
-          points_for_checkpoints: 60, // More checkpoint points
-          points_for_tasks: 20,
-        },
-        {
-          team: 'Team B',
-          total_points: 80,
-          points_for_checkpoints: 50, // Fewer checkpoint points
-          points_for_tasks: 30,
-        },
-      ];
-      raceApi.getResults.mockResolvedValue(mockResults);
+      raceApi.getResults.mockResolvedValue([
+        ranked('Team D', 4), ranked('Team C', 2, 3), ranked('Team A', 1), ranked('Team B', 2, 3),
+      ]);
 
       render(<Standings />);
 
-      await waitFor(() => {
-        const rows = screen.getAllByRole('row');
-        expect(rows[1]).toHaveTextContent('Team A'); // Team A should be first
-        expect(rows[2]).toHaveTextContent('Team B');
-      });
-    });
-
-    test('uses alphabetical team name as final tiebreaker', async () => {
-      localStorage.setItem('activeRace', JSON.stringify({ race_id: 1 }));
-      const mockResults = [
-        {
-          team: 'Team Z',
-          total_points: 80,
-          points_for_checkpoints: 50,
-          points_for_tasks: 30,
-        },
-        {
-          team: 'Team A',
-          total_points: 80,
-          points_for_checkpoints: 50,
-          points_for_tasks: 30,
-        },
-      ];
-      raceApi.getResults.mockResolvedValue(mockResults);
-
-      render(<Standings />);
-
-      await waitFor(() => {
-        const rows = screen.getAllByRole('row');
-        expect(rows[1]).toHaveTextContent('Team A'); // Alphabetically first
-        expect(rows[2]).toHaveTextContent('Team Z');
-      });
-    });
-
-    test('assigns same rank to teams with identical points', async () => {
-      localStorage.setItem('activeRace', JSON.stringify({ race_id: 1 }));
-      const mockResults = [
-        {
-          team: 'Team A',
-          total_points: 80,
-          points_for_checkpoints: 50,
-          points_for_tasks: 30,
-        },
-        {
-          team: 'Team B',
-          total_points: 80,
-          points_for_checkpoints: 50,
-          points_for_tasks: 30,
-        },
-        {
-          team: 'Team C',
-          total_points: 60,
-          points_for_checkpoints: 40,
-          points_for_tasks: 20,
-        },
-      ];
-      raceApi.getResults.mockResolvedValue(mockResults);
-
-      render(<Standings />);
-
-      await waitFor(() => {
-        const rows = screen.getAllByRole('row');
-        expect(rows[1]).toHaveTextContent(/^1/); // Both teams tied for 1st
-        expect(rows[2]).toHaveTextContent(/^1/);
-        expect(rows[3]).toHaveTextContent(/^3/); // Next team is 3rd (not 2nd)
-      });
-    });
-
-    test('handles missing or null point values', async () => {
-      localStorage.setItem('activeRace', JSON.stringify({ race_id: 1 }));
-      const mockResults = [
-        {
-          team: 'Team A',
-          total_points: null,
-          points_for_checkpoints: null,
-          points_for_tasks: null,
-        },
-        {
-          team: 'Team B',
-          total_points: 50,
-          points_for_checkpoints: 30,
-          points_for_tasks: 20,
-        },
-      ];
-      raceApi.getResults.mockResolvedValue(mockResults);
-
-      render(<Standings />);
-
-      await waitFor(() => {
-        const rows = screen.getAllByRole('row');
-        // Team B should be ranked higher due to having points
-        expect(rows[1]).toHaveTextContent('Team B');
-        expect(rows[2]).toHaveTextContent('Team A');
-      });
+      await screen.findByText('Team A');
+      expect(rowTexts()).toEqual([
+        expect.stringMatching(/^1\.Team A/),
+        expect.stringMatching(/^2\.-3\.Team B/),
+        expect.stringMatching(/^2\.-3\.Team C/),
+        expect.stringMatching(/^4\.Team D/),
+      ]);
     });
   });
 

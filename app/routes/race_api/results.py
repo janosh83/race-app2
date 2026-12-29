@@ -2,9 +2,25 @@ from flask import Blueprint, jsonify
 from flask_jwt_extended import jwt_required
 
 from app import db
-from app.models import Checkpoint, CheckpointLog, Race, RaceCategory, Registration, Task, TaskLog, Team
+from app.models import Checkpoint, CheckpointLog, Race, RaceCategory, Registration, Task, TaskLog, Team, User
+from app.utils import current_user_id
 
 race_results_bp = Blueprint('race_results', __name__)
+
+POINT_FIELDS = ('points_for_checkpoints', 'points_for_tasks', 'total_points')
+
+
+def _add_positions(results):
+    """Order the results by total points and add each team's place. Teams with
+    equal points share a range of places (e.g. 2 to 4). Ties are ordered by
+    name only, so the order doesn't reveal anything about the points."""
+    results.sort(key=lambda result: (-result['total_points'], result['team'].casefold()))
+    totals = [result['total_points'] for result in results]
+    for result in results:
+        result['position_from'] = totals.index(result['total_points']) + 1
+        result['position_to'] = result['position_from'] + totals.count(result['total_points']) - 1
+
+
 
 
 @race_results_bp.route('/results/', methods=['GET'])
@@ -12,7 +28,9 @@ race_results_bp = Blueprint('race_results', __name__)
 def get_race_results(race_id):
     """
   Get race results for teams with confirmed payments in a race.
-    Returns per-team totals for checkpoints and tasks, and overall total.
+    Returns per-team totals for checkpoints and tasks, and overall total, ordered
+    by place. Only admins get everyone's points: for other users, the points of
+    teams they are not a member of are null.
     ---
     tags:
       - Races
@@ -43,16 +61,26 @@ def get_race_results(race_id):
                   category:
                     type: string
                     description: Race category name
+                  position_from:
+                    type: integer
+                    description: The team's place, or the first one shared with teams that have equal points
+                  position_to:
+                    type: integer
+                    description: The last shared place; same as position_from when not shared
                   points_for_checkpoints:
                     type: integer
+                    nullable: true
                   points_for_tasks:
                     type: integer
+                    nullable: true
                   total_points:
                     type: integer
+                    nullable: true
       404:
         description: Race not found
     """
     Race.query.filter_by(id=race_id).first_or_404()
+    user = User.query.filter_by(id=current_user_id()).first_or_404()
 
     # table of teams with confirmed registration payment, ordered by team_id
     registrations = (
@@ -123,5 +151,15 @@ def get_race_results(race_id):
                 'total_points': points_for_checkpoints + points_for_tasks,
             }
         )
+
+    _add_positions(result)
+
+    # Other teams' points are hidden from racers on purpose. Leave them out
+    # here, not just on the screen.
+    if not user.is_administrator:
+        own_team_ids = {team.id for team in user.teams}
+        for team_result in result:
+            if team_result['team_id'] not in own_team_ids:
+                team_result.update(dict.fromkeys(POINT_FIELDS))
 
     return jsonify(result), 200

@@ -24,47 +24,18 @@ function Standings() {
   const activeRaceId = activeRace?.race_id ?? activeRace?.id ?? activeRace?.raceId;
   const activeTeamId = normalizeComparableId(activeRace?.team_id);
 
-  // Normalize/sort and compute ranking once results change
-  const rankedResults = useMemo(() => {
-    const arr = Array.isArray(results)
-      ? results.map((result) => ({
-          ...result,
-          normalizedTeamId: normalizeComparableId(result?.team_id ?? result?.id),
-        }))
-      : [];
-    arr.sort((a, b) => {
-      const totalA = a?.total_points ?? 0;
-      const totalB = b?.total_points ?? 0;
-      if (totalB !== totalA) return totalB - totalA;
-      const checkpointsA = a?.points_for_checkpoints ?? 0;
-      const checkpointsB = b?.points_for_checkpoints ?? 0;
-      if (checkpointsB !== checkpointsA) return checkpointsB - checkpointsA;
-      return (a?.team || '').localeCompare(b?.team || '');
-    });
-
-    // Compute shared position labels: same total points => same place (e.g., 2.-4.)
-    const result = [];
-    let i = 0;
-    let nextPlace = 1;
-
-    while (i < arr.length) {
-      const startPlace = nextPlace;
-      const currentPoints = arr[i]?.total_points ?? 0;
-      let j = i;
-      while (j < arr.length && (arr[j]?.total_points ?? 0) === currentPoints) {
-        j += 1;
-      }
-      const endPlace = nextPlace + (j - i) - 1;
-      const label = startPlace === endPlace ? `${startPlace}.` : `${startPlace}.-${endPlace}.`;
-      for (let k = i; k < j; k += 1) {
-        result.push({ ...arr[k], positionLabel: label });
-      }
-      nextPlace = endPlace + 1;
-      i = j;
-    }
-
-    return result;
-  }, [results]);
+  // The server ranks the teams, because it doesn't send other teams' points.
+  // Teams sharing a place (e.g. 2.-4.) are listed by name.
+  const rankedResults = useMemo(() => (Array.isArray(results) ? results : [])
+    .map((result) => ({
+      ...result,
+      normalizedTeamId: normalizeComparableId(result?.team_id ?? result?.id),
+      positionLabel: result.position_from === result.position_to
+        ? `${result.position_from}.`
+        : `${result.position_from}.-${result.position_to}.`,
+    }))
+    .sort((a, b) => a.position_from - b.position_from || (a.team || '').localeCompare(b.team || '')),
+  [results]);
 
   useEffect(() => {
     const fetchResults = async () => {

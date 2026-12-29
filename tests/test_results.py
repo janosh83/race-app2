@@ -234,3 +234,41 @@ def test_get_race_results_excludes_unpaid_registrations(test_client, add_test_da
 
     team_ids = {row["team_id"] for row in resp.json}
     assert unpaid_team_id not in team_ids
+
+
+def _log_checkpoints(test_client, headers, team_id, checkpoint_ids):
+    for checkpoint_id in checkpoint_ids:
+        response = test_client.post(
+            "/api/race/1/checkpoints/log/", json={"checkpoint_id": checkpoint_id, "team_id": team_id}, headers=headers)
+        assert response.status_code == 201
+
+
+def test_racer_gets_all_places_but_only_own_points(test_client, test_app, add_test_data, admin_auth_headers, regular_user_auth_headers):
+    """Other teams' points are secret, so the API must not send them to racers."""
+    with test_app.app_context():
+        team = db.session.get(Team, 1)
+        team.members.append(User.query.filter_by(email="user@test.com").one())
+        db.session.commit()
+    _log_checkpoints(test_client, admin_auth_headers, 1, [1])
+    _log_checkpoints(test_client, admin_auth_headers, 2, [1, 2])
+
+    resp = test_client.get("/api/race/1/results/", headers=regular_user_auth_headers)
+    assert resp.status_code == 200
+    assert [(r["team_id"], r["position_from"], r["position_to"], r["total_points"]) for r in resp.json] == [
+        (2, 1, 1, None), (1, 2, 2, 1), (3, 3, 3, None),
+    ]
+    for row in resp.json:
+        points = (row["points_for_checkpoints"], row["points_for_tasks"], row["total_points"])
+        assert points == ((1, 0, 1) if row["team_id"] == 1 else (None, None, None))
+
+
+def test_equal_points_share_places_without_revealing_a_tiebreaker(test_client, add_test_data, admin_auth_headers):
+    """Tied teams are ordered by name, not by how they earned the points."""
+    # Two points each: team 1 for a task, team 2 for two checkpoints.
+    test_client.post("/api/race/1/tasks/log/", json={"task_id": 1, "team_id": 1}, headers=admin_auth_headers)
+    _log_checkpoints(test_client, admin_auth_headers, 2, [1, 2])
+
+    resp = test_client.get("/api/race/1/results/", headers=admin_auth_headers)
+    assert [(r["team_id"], r["position_from"], r["position_to"], r["total_points"]) for r in resp.json] == [
+        (2, 1, 2, 2), (1, 1, 2, 2), (3, 3, 3, 0),
+    ]
